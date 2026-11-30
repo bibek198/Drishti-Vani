@@ -32,8 +32,10 @@ key the cloud buttons say **"key not set"**; that is fine to show.
 1. Open the phone URL in Chrome. Allow **camera** and **microphone**.
 2. Wait for the green **CAMERA ACTIVE • SILENT WATCHING** pill (first load downloads the model;
    later loads are fast). You feel one short buzz.
-3. Tap anywhere once. This enables sound. The header badge should read
-   **WEB SPEECH hi-IN: ON**. If it says Wispr Flow, tap the badge to switch.
+3. Tap anywhere once. This enables sound. In the header choose **Web Speech** (on phones it is
+   in the second header row), then tap the big **Ask** button and speak. For continuous
+   listening, open **Settings → Hands-free listening**. Pick **Settings → Voice language**
+   to match how you speak (Hindi, Gujarati, or English + Hinglish).
 4. Optional: collapse the **Simulator controls** panel to give the camera more room.
 
 ## 3. Test protocol (run before filming)
@@ -72,7 +74,8 @@ box grows quickly. Options, safest first:
    sees the car and the box grows as it approaches.
 2. **Bicycle in a closed space:** someone walks a bicycle steadily toward the phone in a corridor
    or empty parking area, with a spotter. No riding at speed toward a person.
-3. **Simulate Hazard button:** always works; uses the same alert path. Use it as the fallback.
+3. **Hazard check button:** only enabled while a real vehicle is detected (e.g. the car video
+   is on screen); it then runs the alert on that vehicle. It never fires with nothing in view.
 
 Never test with real traffic or with a blindfolded person near vehicles.
 

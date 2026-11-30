@@ -1,115 +1,331 @@
 @import 'tailwindcss';
 
-/* ═══════════════════════ Design tokens — "Quiet Glass" ═══════════════════════
-   Spec colours (WCAG 2.2 AAA) stay; depth comes from translucent glass surfaces,
-   1px hairlines and soft shadows instead of heavy borders. */
-@theme {
-  /* Base + legacy surfaces */
-  --color-surface: #0b0f19;
-  --color-surface-alt: #1e293b;
-  --color-border: #334155;
+/* ═══════════════════════════════════════════════════════════════════════════
+   Drishti-Vani design tokens
+   Themes: dark (default) · light (prefers-color-scheme / data-theme="light")
+           · high contrast (prefers-contrast: more / data-contrast="high").
+   Every text/surface pair below is ≥ 7:1 (WCAG AAA) — see docs/DESIGN.md.
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-  /* Glass layers (over #0B0F19 these resolve to ~#13171f / ~#191d26) */
-  --color-glass: rgb(255 255 255 / 0.04);
-  --color-glass-strong: rgb(255 255 255 / 0.07);
-  --color-glass-hover: rgb(255 255 255 / 0.1);
-  --color-hairline: rgb(255 255 255 / 0.09);
-  --color-hairline-strong: rgb(255 255 255 / 0.16);
+:root {
+  color-scheme: dark;
 
-  /* Content */
-  --color-primary: #facc15;
-  --color-primary-soft: rgb(250 204 21 / 0.14);
-  --color-text: #ffffff;
-  /* #94A3B8 is only 5.7:1 on cards; #B4C0D0 passes AAA (≥7:1) on every surface here. */
-  --color-muted: #b4c0d0;
+  /* Surfaces: 0 = page, 1 = card, 2 = raised / track, 3 = sheet / popover */
+  --dv-bg: #0b0f19;
+  --dv-surface-0: #0b0f19;
+  --dv-surface-1: #121826;
+  --dv-surface-2: #1a2233;
+  --dv-surface-3: #232d42;
+  --dv-border: #2a3446;
+  --dv-border-strong: #3d4a61;
 
-  /* States */
+  /* Text */
+  --dv-text: #ffffff;
+  --dv-text-secondary: #c5cedc;
+  --dv-text-disabled: #8b95a7;
+
+  /* Accent (amber) */
+  --dv-accent: #facc15; /* fill */
+  --dv-on-accent: #0b0f19; /* text on accent fill, 12.5:1 */
+  --dv-accent-text: #facc15; /* accent used as text */
+  --dv-accent-soft: rgb(250 204 21 / 0.14);
+  --dv-accent-border: rgb(250 204 21 / 0.45);
+
+  /* Semantic */
+  --dv-success: #10b981;
+  --dv-success-text: #5eead4;
+  --dv-success-soft: rgb(16 185 129 / 0.14);
+  --dv-danger: #dc2626;
+  --dv-danger-strong: #b91c1c;
+  --dv-danger-deep: #991b1b; /* white small text 8.3:1 */
+  --dv-danger-text: #fca5a5;
+  --dv-danger-soft: rgb(239 68 68 / 0.14);
+  --dv-info: #3b82f6;
+  --dv-info-text: #93c5fd;
+  --dv-info-soft: rgb(59 130 246 / 0.14);
+  --dv-speaking: #06b6d4;
+  --dv-proximity: #f97316;
+
+  --dv-focus: #facc15;
+  --dv-scrim: rgb(3 6 12 / 0.72);
+
+  /* Elevation */
+  --dv-shadow-1: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 0 0 rgb(255 255 255 / 0.03) inset;
+  --dv-shadow-2: 0 8px 24px -10px rgb(0 0 0 / 0.65), 0 1px 0 0 rgb(255 255 255 / 0.04) inset;
+  --dv-shadow-3: 0 24px 56px -18px rgb(0 0 0 / 0.8), 0 1px 0 0 rgb(255 255 255 / 0.05) inset;
+
+  /* Motion */
+  --dv-dur-fast: 120ms;
+  --dv-dur: 200ms;
+  --dv-dur-slow: 320ms;
+  --dv-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Safe areas (mobile notches / home indicator) */
+  --dv-safe-top: env(safe-area-inset-top, 0px);
+  --dv-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Light theme: amber is used as a FILL (dark text on it); amber TEXT is #713F12. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    color-scheme: light;
+    --dv-bg: #f6f7f9;
+    --dv-surface-0: #f6f7f9;
+    --dv-surface-1: #ffffff;
+    --dv-surface-2: #eef1f5;
+    --dv-surface-3: #ffffff;
+    --dv-border: #d5dae3;
+    --dv-border-strong: #aeb6c4;
+    --dv-text: #0b0f19;
+    --dv-text-secondary: #3b4556;
+    --dv-text-disabled: #6b7280;
+    --dv-accent: #facc15;
+    --dv-on-accent: #0b0f19;
+    --dv-accent-text: #713f12;
+    --dv-accent-soft: #fef3c7;
+    --dv-accent-border: #d4a20c;
+    --dv-success-text: #134e4a;
+    --dv-success-soft: #ccfbf1;
+    --dv-danger-text: #991b1b;
+    --dv-danger-soft: #fee2e2;
+    --dv-info-text: #1e40af;
+    --dv-info-soft: #dbeafe;
+    --dv-focus: #0b0f19;
+    --dv-scrim: rgb(15 23 42 / 0.45);
+    --dv-shadow-1: 0 1px 2px rgb(15 23 42 / 0.08);
+    --dv-shadow-2: 0 8px 24px -12px rgb(15 23 42 / 0.18);
+    --dv-shadow-3: 0 24px 56px -20px rgb(15 23 42 / 0.28);
+  }
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --dv-bg: #f6f7f9;
+  --dv-surface-0: #f6f7f9;
+  --dv-surface-1: #ffffff;
+  --dv-surface-2: #eef1f5;
+  --dv-surface-3: #ffffff;
+  --dv-border: #d5dae3;
+  --dv-border-strong: #aeb6c4;
+  --dv-text: #0b0f19;
+  --dv-text-secondary: #3b4556;
+  --dv-text-disabled: #6b7280;
+  --dv-accent-text: #713f12;
+  --dv-accent-soft: #fef3c7;
+  --dv-accent-border: #d4a20c;
+  --dv-success-text: #134e4a;
+  --dv-success-soft: #ccfbf1;
+  --dv-danger-text: #991b1b;
+  --dv-danger-soft: #fee2e2;
+  --dv-info-text: #1e40af;
+  --dv-info-soft: #dbeafe;
+  --dv-focus: #0b0f19;
+  --dv-scrim: rgb(15 23 42 / 0.45);
+  --dv-shadow-1: 0 1px 2px rgb(15 23 42 / 0.08);
+  --dv-shadow-2: 0 8px 24px -12px rgb(15 23 42 / 0.18);
+  --dv-shadow-3: 0 24px 56px -20px rgb(15 23 42 / 0.28);
+}
+
+/* High contrast: pure black, white borders, no translucency, thicker focus. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast='normal']) {
+    color-scheme: dark;
+    --dv-bg: #000000;
+    --dv-surface-0: #000000;
+    --dv-surface-1: #000000;
+    --dv-surface-2: #0d0d0d;
+    --dv-surface-3: #000000;
+    --dv-border: #ffffff;
+    --dv-border-strong: #ffffff;
+    --dv-text: #ffffff;
+    --dv-text-secondary: #ffffff;
+    --dv-text-disabled: #d4d4d4;
+    --dv-accent-text: #ffe500;
+    --dv-accent-soft: #000000;
+    --dv-accent-border: #ffe500;
+    --dv-success-text: #6ef7da;
+    --dv-danger-text: #ffb4b4;
+    --dv-info-text: #b8d8ff;
+    --dv-focus: #ffe500;
+  }
+}
+:root[data-contrast='high'] {
+  color-scheme: dark;
+  --dv-bg: #000000;
+  --dv-surface-0: #000000;
+  --dv-surface-1: #000000;
+  --dv-surface-2: #0d0d0d;
+  --dv-surface-3: #000000;
+  --dv-border: #ffffff;
+  --dv-border-strong: #ffffff;
+  --dv-text: #ffffff;
+  --dv-text-secondary: #ffffff;
+  --dv-text-disabled: #d4d4d4;
+  --dv-accent-text: #ffe500;
+  --dv-accent-soft: #000000;
+  --dv-accent-border: #ffe500;
+  --dv-success-text: #6ef7da;
+  --dv-danger-text: #ffb4b4;
+  --dv-info-text: #b8d8ff;
+  --dv-focus: #ffe500;
+}
+
+/* ─────────────── Tailwind mapping (utility classes read the live variables) ─────────────── */
+@theme inline {
+  --color-bg: var(--dv-bg);
+  --color-surface-0: var(--dv-surface-0);
+  --color-surface-1: var(--dv-surface-1);
+  --color-surface-2: var(--dv-surface-2);
+  --color-surface-3: var(--dv-surface-3);
+  --color-line: var(--dv-border);
+  --color-line-strong: var(--dv-border-strong);
+  --color-fg: var(--dv-text);
+  --color-fg-secondary: var(--dv-text-secondary);
+  --color-fg-disabled: var(--dv-text-disabled);
+  --color-accent: var(--dv-accent);
+  --color-on-accent: var(--dv-on-accent);
+  --color-accent-text: var(--dv-accent-text);
+  --color-accent-soft: var(--dv-accent-soft);
+  --color-accent-border: var(--dv-accent-border);
+  --color-success: var(--dv-success);
+  --color-success-text: var(--dv-success-text);
+  --color-success-soft: var(--dv-success-soft);
+  --color-danger: var(--dv-danger);
+  --color-danger-strong: var(--dv-danger-strong);
+  --color-danger-deep: var(--dv-danger-deep);
+  --color-danger-text: var(--dv-danger-text);
+  --color-danger-soft: var(--dv-danger-soft);
+  --color-info: var(--dv-info);
+  --color-info-text: var(--dv-info-text);
+  --color-info-soft: var(--dv-info-soft);
+  --color-speaking: var(--dv-speaking);
+  --color-proximity: var(--dv-proximity);
+
+  /* Legacy aliases (pre-redesign components) */
+  --color-surface: var(--dv-bg);
+  --color-surface-alt: var(--dv-surface-2);
+  --color-border: var(--dv-border);
+  --color-glass: var(--dv-surface-1);
+  --color-glass-strong: var(--dv-surface-2);
+  --color-glass-hover: var(--dv-surface-3);
+  --color-hairline: var(--dv-border);
+  --color-hairline-strong: var(--dv-border-strong);
+  --color-primary: var(--dv-accent-text);
+  --color-primary-soft: var(--dv-accent-soft);
+  --color-text: var(--dv-text);
+  --color-muted: var(--dv-text-secondary);
+  --color-sentinel: var(--dv-success);
   --color-emergency: #ef4444;
-  --color-emergency-soft: #fecaca; /* red text on red tints, 9.4:1 */
-  --color-emergency-strong: #dc2626; /* white text ≥4.5:1 (large) */
-  --color-emergency-deep: #b91c1c;
-  --color-emergency-darkest: #991b1b; /* white small text 8:1 (hazard tile press flash) */
-  --color-proximity: #f97316;
-  --color-sentinel: #10b981;
-  --color-speaking: #06b6d4;
+  --color-emergency-soft: var(--dv-danger-text);
+  --color-emergency-strong: var(--dv-danger);
+  --color-emergency-deep: var(--dv-danger-strong);
+  --color-emergency-darkest: var(--dv-danger-deep);
 
-  /* Shape */
-  --radius-card: 20px;
-  --radius-tile: 14px;
+  /* Radius scale 8 / 12 / 16 / 24 / pill */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
   --radius-pill: 999px;
+  --radius-card: 16px;
+  --radius-tile: 12px;
 
   /* Type */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui,
-    'Segoe UI', Roboto, 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif;
+    'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Roboto Mono', monospace;
+  --text-display: 2.5rem; /* 40 */
+  --text-display--line-height: 1.15;
 
   /* Elevation */
-  --shadow-glass: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -12px rgb(0 0 0 / 0.6);
-  --shadow-float: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 20px 48px -16px rgb(0 0 0 / 0.75);
+  --shadow-e1: var(--dv-shadow-1);
+  --shadow-e2: var(--dv-shadow-2);
+  --shadow-e3: var(--dv-shadow-3);
+  --shadow-glass: var(--dv-shadow-2);
+  --shadow-float: var(--dv-shadow-3);
+
+  /* Motion */
+  --ease-dv: var(--dv-ease);
 }
+
+/* ═══════════════════════ Base ═══════════════════════ */
 
 html,
 body,
 #root {
   min-height: 100%;
-  background-color: var(--color-surface);
-  color: var(--color-text);
+  background-color: var(--dv-bg);
+  color: var(--dv-text);
 }
 
 body {
   margin: 0;
   font-family: var(--font-sans);
-  font-feature-settings: 'ss01', 'cv11';
-  letter-spacing: -0.005em;
+  font-size: 16px;
+  line-height: 1.5;
+  font-feature-settings: 'cv11', 'ss01';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  /* Very low-alpha glows: depth without changing the #0B0F19 base contrast. */
-  background-image:
-    radial-gradient(1200px 600px at 15% -10%, rgb(250 204 21 / 0.06), transparent 60%),
-    radial-gradient(900px 500px at 110% 10%, rgb(6 182 212 / 0.05), transparent 60%);
-  background-attachment: fixed;
+}
+
+/* Indic scripts read better slightly larger and never letter-spaced. */
+:lang(hi),
+:lang(gu) {
+  letter-spacing: 0 !important;
+  text-transform: none !important;
 }
 
 ::selection {
-  background: rgb(250 204 21 / 0.35);
-  color: #ffffff;
+  background: var(--dv-accent);
+  color: var(--dv-on-accent);
+}
+
+/* One consistent, high-visibility focus ring (3 px). */
+:focus-visible {
+  outline: 3px solid var(--dv-focus);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 /* ═══════════════════════ Surface utilities ═══════════════════════ */
 
-/* Standard card: translucent fill, hairline, soft shadow, backdrop blur. */
+.dv-card {
+  background: var(--dv-surface-1);
+  border: 1px solid var(--dv-border);
+  box-shadow: var(--dv-shadow-1);
+}
+.dv-raised {
+  background: var(--dv-surface-2);
+  border: 1px solid var(--dv-border);
+  box-shadow: var(--dv-shadow-2);
+}
+.dv-sheet {
+  background: var(--dv-surface-3);
+  border: 1px solid var(--dv-border-strong);
+  box-shadow: var(--dv-shadow-3);
+}
+
+/* Legacy (pre-redesign) */
 .dv-glass {
-  background-color: var(--color-glass);
-  border: 1px solid var(--color-hairline);
-  box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  background: var(--dv-surface-1);
+  border: 1px solid var(--dv-border);
+  box-shadow: var(--dv-shadow-1);
 }
-
-/* Floating element (status pill): stronger fill and deeper shadow. */
 .dv-float {
-  background-color: rgb(20 24 34 / 0.82);
-  border: 1px solid var(--color-hairline-strong);
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  background: var(--dv-surface-2);
+  border: 1px solid var(--dv-border-strong);
+  box-shadow: var(--dv-shadow-3);
 }
-
 .dv-hairline {
-  border-color: var(--color-hairline);
+  border-color: var(--dv-border);
 }
-
-/* Consistent keyboard focus ring for every interactive element. */
 .dv-focus:focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 3px solid var(--dv-focus);
   outline-offset: 2px;
 }
-
-/* Thin, unobtrusive scrollbars for internal scroll areas (test bench). */
 .dv-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+  scrollbar-color: var(--dv-border-strong) transparent;
 }
 
 /* ═══════════════════════ Motion primitives ═══════════════════════ */
@@ -118,13 +334,13 @@ body {
   display: inline-block;
   width: 1.25rem;
   height: 1.25rem;
-  border: 2.5px solid rgb(250 204 21 / 0.25);
-  border-top-color: var(--color-primary);
+  border: 2.5px solid color-mix(in srgb, var(--dv-accent-text) 25%, transparent);
+  border-top-color: var(--dv-accent-text);
   border-radius: 9999px;
   animation: dv-spin 0.8s linear infinite;
 }
 
-/* Wispr-style waveform: <span class="dv-wave"><span/>×5</span>; colour = currentColor. */
+/* Waveform: <span class="dv-wave"><span/>×5</span>; colour = currentColor. */
 .dv-wave {
   display: inline-flex;
   align-items: center;
@@ -158,12 +374,28 @@ body {
   animation-duration: 0.6s;
 }
 
-/* Calm "alive" indicator for the silent sentinel. */
 .dv-breathe {
   animation: dv-breathe 2.8s ease-in-out infinite;
 }
 
-/* Legacy equalizer (kept for compatibility). */
+/* Soft pulse ring for the speaking answer / Ask button. */
+.dv-pulse {
+  animation: dv-pulse 1.6s var(--dv-ease) infinite;
+}
+
+/* Skeleton shimmer for the initializing state. */
+.dv-skeleton {
+  background: linear-gradient(
+    100deg,
+    var(--dv-surface-2) 30%,
+    var(--dv-surface-3) 50%,
+    var(--dv-surface-2) 70%
+  );
+  background-size: 300% 100%;
+  animation: dv-shimmer 1.4s linear infinite;
+}
+
+/* Legacy equalizer */
 .dv-eq {
   display: inline-flex;
   align-items: flex-end;
@@ -173,29 +405,19 @@ body {
 .dv-eq > span {
   width: 4px;
   height: 100%;
-  background: var(--color-speaking);
+  background: var(--dv-speaking);
   border-radius: 2px;
   transform-origin: bottom;
   animation: dv-eq 0.9s ease-in-out infinite;
 }
-.dv-eq > span:nth-child(2) {
-  animation-delay: -0.6s;
-}
-.dv-eq > span:nth-child(3) {
-  animation-delay: -0.3s;
-}
-.dv-eq > span:nth-child(4) {
-  animation-delay: -0.45s;
-}
 
+/* Hazard: ≤ 2.5 alternations per second (well under the 3 flashes/s seizure threshold). */
 .animate-dv-flash {
-  animation: dv-flash 0.4s steps(2, jump-none) infinite;
+  animation: dv-flash 0.8s steps(2, jump-none) infinite;
 }
-
-/* Whole-screen red border during emergency (4px #EF4444, 0.4 s pulse). */
 .dv-emergency-frame {
-  box-shadow: inset 0 0 0 4px var(--color-emergency);
-  animation: dv-frame 0.4s ease-in-out infinite alternate;
+  box-shadow: inset 0 0 0 4px #ef4444;
+  animation: dv-frame 0.8s ease-in-out infinite alternate;
 }
 
 @keyframes dv-spin {
@@ -217,12 +439,23 @@ body {
   100% {
     opacity: 1;
     transform: scale(1);
-    box-shadow: 0 0 0 0 rgb(16 185 129 / 0.45);
   }
   50% {
-    opacity: 0.85;
-    transform: scale(0.92);
-    box-shadow: 0 0 0 6px rgb(16 185 129 / 0);
+    opacity: 0.8;
+    transform: scale(0.9);
+  }
+}
+@keyframes dv-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+@keyframes dv-shimmer {
+  to {
+    background-position: -150% 0;
   }
 }
 @keyframes dv-eq {
@@ -236,15 +469,15 @@ body {
 }
 @keyframes dv-flash {
   from {
-    background-color: var(--color-emergency-strong);
+    background-color: var(--dv-danger);
   }
   to {
-    background-color: var(--color-emergency-deep);
+    background-color: var(--dv-danger-strong);
   }
 }
 @keyframes dv-frame {
   from {
-    box-shadow: inset 0 0 0 4px var(--color-emergency);
+    box-shadow: inset 0 0 0 4px #ef4444;
   }
   to {
     box-shadow: inset 0 0 0 4px transparent;
@@ -252,18 +485,17 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dv-spinner,
-  .dv-wave > span,
-  .dv-breathe,
-  .dv-eq > span,
-  .animate-dv-flash,
-  .dv-emergency-frame {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
   .dv-wave > span {
     transform: scaleY(0.6);
   }
   .dv-emergency-frame {
-    box-shadow: inset 0 0 0 4px var(--color-emergency);
+    box-shadow: inset 0 0 0 4px #ef4444;
   }
 }

@@ -51,18 +51,35 @@ reply with a short spoken "cloud unavailable" message.
 
 ## Using it
 
-| Say (or tap in the test bench)               | Intent          | Answered by      |
-| -------------------------------------------- | --------------- | ---------------- |
-| _Bottle kahan hai?_ / _Bottle kyan che?_     | Find object     | On-device memory |
-| _Samne kya hai?_ / _What is in front of me?_ | Scene summary   | On-device memory |
-| _Rasta saaf hai?_ / _Is the path clear?_     | Clearance check | On-device memory |
-| _Yeh note kitne ka hai?_ / _Dawa padho_      | Identify item   | Gemini (cloud)   |
-| _Parda lagao_ / _Parda hatao_                | Privacy curtain | Internal command |
-| _Theek hai_, _Okay_                          | Acknowledgement | Silence          |
+**Three ways to ask** (all answered the same way, in the language you used):
 
-Speech input: desktops default to the Wispr Flow bridge (a hidden, always-focused input),
-touch devices to Web Speech. Switch with the header badge. Only one runs at a time so a
-question is never answered twice.
+1. **Wispr Flow (desktop):** click the **Ask Drishti-Vani** field, hold your Wispr Flow hotkey
+   and speak. Wispr Flow types your words into the field and the app answers; the answer is
+   labelled **via Wispr Flow**.
+2. **Ask button / microphone:** tap **Ask** (phone bottom bar) and speak once. Or turn on
+   **Hands-free listening** in Settings to listen continuously (Web Speech mode).
+3. **Type** into the Ask field and press Enter.
+
+Pick the recogniser language in **Settings → Voice language** (Hindi, Gujarati, or English +
+Hinglish). Transcripts in Devanagari or Gujarati script are understood too.
+
+| Ask                                                     | Intent          | Answered by      |
+| ------------------------------------------------------- | --------------- | ---------------- |
+| _Bottle kahan hai?_ / _Bottle kyan che?_ / _बॉटल कहां है_ | Find object     | On-device memory |
+| _Samne kya hai?_ / _What is in front of me?_            | Scene summary   | On-device memory |
+| _Rasta saaf hai?_ / _Is the path clear?_                | Clearance check | On-device memory |
+| _Yeh note kitne ka hai?_ / _Dawa padho_                 | Identify item   | Gemini (cloud)   |
+| _Parda lagao_ / _Parda hatao_                           | Privacy curtain | Internal command |
+| _Theek hai_, _Okay_                                     | Acknowledgement | Silence          |
+
+If the app hears something that isn't a question, it shows "Heard “…” — that's not a question I
+know" instead of staying silent.
+
+**Hazard alerts come only from real detections:** a car, bus, truck, motorcycle or bicycle in
+the centre that approaches quickly. The test bench's hazard check is disabled until a vehicle
+is in view, and then runs the real alert on that vehicle.
+
+Design rationale and the state catalogue: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Scripts
 

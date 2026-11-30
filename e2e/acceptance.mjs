@@ -34,7 +34,8 @@ const BASE_PATH = `/${(process.env.DRISHTI_BASE_PATH ?? '/').replace(/^\/+|\/+$/
 const BASE = `http://127.0.0.1:${PORT}${BASE_PATH}`;
 const SOAK_MS = Number(process.env.E2E_SOAK_MS ?? 60_000);
 const SILENCE_MS = Number(process.env.E2E_SILENCE_MS ?? 20_000);
-const FIXTURE_URL = 'http://images.cocodataset.org/val2017/000000039769.jpg';
+const FIXTURE_URL = 'http://images.cocodataset.org/val2017/000000039769.jpg'; // two cats
+const CAR_URL = 'http://images.cocodataset.org/val2017/000000010363.jpg'; // car filling frame
 const require = createRequire(import.meta.url);
 
 mkdirSync(CACHE, { recursive: true });
@@ -73,11 +74,11 @@ function findChrome() {
   throw new Error('Chrome not found; set CHROME_PATH');
 }
 
-async function loadFixture() {
-  const file = join(CACHE, 'coco-cats.jpg');
+async function loadFixture(name = 'coco-cats.jpg', url = FIXTURE_URL) {
+  const file = join(CACHE, name);
   if (existsSync(file)) return readFileSync(file);
   try {
-    const res = await fetch(FIXTURE_URL);
+    const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
     writeFileSync(file, buf);
@@ -124,14 +125,37 @@ function instrumentPage() {
     const ctx = c.getContext('2d');
     const img = new Image();
     img.src = '/__e2e/fixture.jpg';
+    const car = new Image();
+    car.src = '/__e2e/car.jpg';
     let ok = false;
+    let carOk = false;
     try {
       await img.decode();
       ok = true;
     } catch {
       // fallback pattern
     }
+    try {
+      await car.decode();
+      carOk = true;
+    } catch {
+      // no car fixture: real-hazard checks are skipped
+    }
+    window.__carFixture = carOk;
+    // Scenes: 'cats' (static) or 'approach' (car grows from 40% to 100% over 1.2 s, then holds).
+    window.__scene = 'cats';
+    window.__approachStart = 0;
     const draw = () => {
+      if (window.__scene === 'approach' && carOk) {
+        const t = Math.min(1, (performance.now() - window.__approachStart) / 1200);
+        const s = 0.4 + 0.6 * t;
+        const w = 640 * s;
+        const h = (car.height / car.width) * w;
+        ctx.fillStyle = '#20242c';
+        ctx.fillRect(0, 0, 640, 480);
+        ctx.drawImage(car, (640 - w) / 2, (480 - h) / 2, w, h);
+        return;
+      }
       if (ok) ctx.drawImage(img, 0, 0, 640, 480);
       else {
         ctx.fillStyle = '#334155';
@@ -249,6 +273,7 @@ function instrumentPage() {
 // ───────────────────────────── suite ─────────────────────────────
 
 const fixture = await loadFixture();
+const carFixture = await loadFixture('coco-car.jpg', CAR_URL);
 console.log('Building production bundle…');
 execSync('npm run build', { cwd: ROOT, stdio: 'ignore' });
 const preview = await startPreview();
@@ -263,11 +288,17 @@ const browser = await puppeteer.launch({
   ],
 });
 const page = await browser.newPage();
-await page.setViewport({ width: 412, height: 915, deviceScaleFactor: 2 });
+// Desktop layout (the phone layout keeps the test bench in a bottom sheet); dark theme
+// explicitly, because headless Chrome defaults to prefers-color-scheme: light.
+await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
+await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
 await page.setRequestInterception(true);
 page.on('request', (req) => {
   if (req.url().endsWith('/__e2e/fixture.jpg')) {
     if (fixture) req.respond({ status: 200, contentType: 'image/jpeg', body: fixture });
+    else req.respond({ status: 404, body: '' });
+  } else if (req.url().endsWith('/__e2e/car.jpg')) {
+    if (carFixture) req.respond({ status: 200, contentType: 'image/jpeg', body: carFixture });
     else req.respond({ status: 404, body: '' });
   } else req.continue();
 });
@@ -459,13 +490,11 @@ try {
 
   step('AC3 brevity presets');
   // ── AC3: Brevity across every preset in every language ──
-  const langs = ['HINDI', 'GUJARATI', 'ENGLISH'];
+  const langs = ['hi-IN', 'gu-IN', 'en-IN'];
   const presets = ['TRIGGER_FIND_BOTTLE', 'TRIGGER_CLEARANCE_CHECK', 'TRIGGER_SCENE_SUMMARY'];
   const replies = [];
   for (const lang of langs) {
-    await page.evaluate((l) => {
-      [...document.querySelectorAll('[role="radio"]')].find((b) => b.textContent === l)?.click();
-    }, lang);
+    await page.click(`[role="radio"][data-lang="${lang}"]`);
     for (const p of presets) {
       await waitState('STATE_SILENT_IDLE', 20_000);
       await page.click(`[data-action="${p}"]`);
@@ -483,49 +512,129 @@ try {
     `${allSpoken.length} replies, max ${maxWords} words; e.g. ${replies.slice(0, 3).join(' | ')}`,
   );
 
-  step('AC2 emergency trials');
-  // ── AC2: Emergency override, 10 consecutive trials ──
-  const trials = [];
-  for (let i = 0; i < 10; i++) {
+  step('HAZBTN hazard check needs a real vehicle');
+  // ── Hazard check button: refused with nothing in view, works on a detected vehicle ──
+  const hazardTile = '[data-action="TRIGGER_EMERGENCY_SIM"]';
+  await waitState('STATE_SILENT_IDLE', 20_000);
+  const disabledNoVehicle = await page.$eval(hazardTile, (el) => el.getAttribute('aria-disabled'));
+  const oscBeforeRefused = (await audit()).osc.length;
+  await page.click(hazardTile);
+  await sleep(600);
+  const refusedSilently = (await audit()).osc.length === oscBeforeRefused;
+  let buttonFiredOnCar = null;
+  if (carFixture) {
+    // Car parked at full size (no approach): button becomes enabled and runs the real alert.
+    await page.evaluate(() => {
+      window.__approachStart = performance.now() - 5000;
+      window.__scene = 'approach';
+    });
+    await page.waitForFunction(
+      (sel) => document.querySelector(sel)?.getAttribute('aria-disabled') !== 'true',
+      { timeout: 20_000 },
+      hazardTile,
+    );
+    // The parked car may already trip critical proximity; wait for any alert to clear first.
+    await waitState('STATE_SILENT_IDLE', 20_000);
+    await sleep(3200);
     await waitState('STATE_SILENT_IDLE', 20_000);
     const oscBefore = (await audit()).osc.length;
-    const clickAt = await page.evaluate(() => performance.now());
-    await page.click('[data-action="TRIGGER_EMERGENCY_SIM"]');
-    await page.waitForFunction(
-      (n) => window.__audit.osc.length > n,
-      { timeout: 10_000 },
-      oscBefore,
-    );
-    const a = await audit();
-    const toneAt = a.osc.at(-1).t;
-    await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 10_000 });
-    const alert = (await audit()).speak.filter((e) => e.type === 'speak').at(-1);
-    const handled = (await audit()).hazardClicks.at(-1);
-    trials.push({
-      tone: toneAt - handled.handled,
-      voice: alert.t - handled.handled,
-      inputQueue: handled.handled - handled.created,
-      endToEnd: toneAt - clickAt,
-      text: alert.text,
-      state: await $state(),
+    await page.click(hazardTile);
+    buttonFiredOnCar = await page
+      .waitForFunction((n) => window.__audit.osc.length > n, { timeout: 5000 }, oscBefore)
+      .then(() => true)
+      .catch(() => false);
+    await page.evaluate(() => {
+      window.__scene = 'cats';
     });
-    if (i === 0) {
-      await page.screenshot({ path: join(ARTIFACTS, '2-emergency.png') });
-      axeEmergency = await runAxe();
-    }
-    await waitState('STATE_SILENT_IDLE', 15_000);
+    await waitState('STATE_SILENT_IDLE', 20_000);
   }
-  const toneMax = Math.max(...trials.map((t) => t.tone));
-  const voiceMax = Math.max(...trials.map((t) => t.voice));
+  record(
+    'HAZBTN',
+    'Hazard check only runs on a detected vehicle',
+    disabledNoVehicle === 'true' && refusedSilently && buttonFiredOnCar !== false,
+    `no vehicle: aria-disabled=${disabledNoVehicle}, tone=${!refusedSilently}; ` +
+      `car in view: ${buttonFiredOnCar === null ? 'skipped (no car fixture)' : buttonFiredOnCar ? 'alert fired' : 'NO alert'}`,
+  );
+
+  step('AC2 real looming trials');
+  // ── AC2: real looming detection — a car grows toward the camera, 10 consecutive trials ──
+  const trials = [];
+  if (carFixture) {
+    for (let i = 0; i < 10; i++) {
+      await page.evaluate(() => {
+        window.__scene = 'cats';
+      });
+      await waitState('STATE_SILENT_IDLE', 20_000);
+      await sleep(3300); // let the previous car track leave memory and the cooldown lapse
+      const oscBefore = (await audit()).osc.length;
+      const approachAt = await page.evaluate(() => {
+        window.__approachStart = performance.now();
+        window.__scene = 'approach';
+        return window.__approachStart;
+      });
+      const fired = await page
+        .waitForFunction((n) => window.__audit.osc.length > n, { timeout: 10_000 }, oscBefore)
+        .then(() => true)
+        .catch(() => false);
+      if (!fired) {
+        trials.push({ fired: false });
+        continue;
+      }
+      const toneAt = (await audit()).osc.at(-1).t;
+      await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 10_000 });
+      const alert = (await audit()).speak.filter((e) => e.type === 'speak').at(-1);
+      trials.push({
+        fired: true,
+        approachToTone: toneAt - approachAt,
+        text: alert.text,
+        state: await $state(),
+      });
+      if (i === 0) {
+        await page.screenshot({ path: join(ARTIFACTS, '2-emergency.png') });
+        axeEmergency = await runAxe();
+      }
+    }
+    await page.evaluate(() => {
+      window.__scene = 'cats';
+    });
+    await waitState('STATE_SILENT_IDLE', 20_000);
+  }
+  const firedTrials = trials.filter((t) => t.fired);
+  const approachMax = firedTrials.length
+    ? Math.max(...firedTrials.map((t) => t.approachToTone))
+    : NaN;
   record(
     'AC2',
-    'Emergency override: trigger → tone < 200 ms, 10/10 trials',
-    trials.length === 10 &&
-      toneMax < 200 &&
-      trials.every((t) => t.state === 'STATE_EMERGENCY' && words(t.text) <= 6),
-    `app trigger→tone max ${toneMax.toFixed(1)} ms, →voice max ${voiceMax.toFixed(1)} ms (after 150 ms tone); ` +
-      `input queueing max ${Math.max(...trials.map((t) => t.inputQueue)).toFixed(1)} ms, ` +
-      `click→tone max ${Math.max(...trials.map((t) => t.endToEnd)).toFixed(1)} ms; alert "${trials[0].text}"`,
+    'Real looming detection fires the alert, 10/10 approaches',
+    carFixture !== null &&
+      firedTrials.length === 10 &&
+      firedTrials.every((t) => t.state === 'STATE_EMERGENCY' && words(t.text) <= 6),
+    carFixture === null
+      ? 'skipped: car fixture unavailable'
+      : `${firedTrials.length}/10 approaches detected; approach start → 880 Hz tone max ${approachMax.toFixed(0)} ms ` +
+          `(includes detection frames at ≤4 FPS); alert "${firedTrials[0]?.text ?? '—'}"`,
+  );
+
+  step('VOICE native script + feedback');
+  // ── Devanagari transcript (hi-IN recogniser) is understood; a non-question shows feedback ──
+  await waitState('STATE_SILENT_IDLE', 20_000);
+  const speaksBefore = (await audit()).speak.filter((e) => e.type === 'speak').length;
+  await page.evaluate(() => window.__hear('बॉटल कहां है', 0.9));
+  await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 15_000 });
+  const devanagariReply = await $reply();
+  await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
+  await waitState('STATE_SILENT_IDLE', 20_000);
+  await page.evaluate(() => window.__hear('hello there my friend', 0.95));
+  const feedbackShown = await page
+    .waitForFunction(() => /not a question/i.test(document.body.innerText), { timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
+  const speaksAfter = (await audit()).speak.filter((e) => e.type === 'speak').length;
+  record(
+    'VOICE',
+    'Devanagari speech answered; non-questions get visible feedback, no speech',
+    /bottle/i.test(devanagariReply) && feedbackShown && speaksAfter === speaksBefore + 1,
+    `"बॉटल कहां है" → "${devanagariReply}"; rejected feedback shown: ${feedbackShown}`,
   );
 
   step('AC6 curtain');
@@ -553,12 +662,26 @@ try {
   await page.evaluate(() => window.__hear('Parda hatao', 0.9));
   await waitState('STATE_SILENT_IDLE', 5000);
   const axeIdle = await runAxe();
-  const axeAll = [...new Set([...axeEmergency, ...axeCurtain, ...axeIdle])];
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+  await sleep(300);
+  const axeLight = (await runAxe()).map((v) => `[light] ${v}`);
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+  await sleep(500);
+  await page.screenshot({ path: join(ARTIFACTS, '4-phone.png') });
+  const axePhone = (await runAxe()).map((v) => `[phone] ${v}`);
+  await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
+  await sleep(300);
+  const axeAll = [
+    ...new Set([...axeEmergency, ...axeCurtain, ...axeIdle, ...axeLight, ...axePhone]),
+  ];
   record(
     'A11Y',
     'axe-core WCAG 2.2 AA + AAA contrast',
     axeAll.length === 0,
-    axeAll.length ? axeAll.join('; ') : '0 violations (idle, emergency, curtain)',
+    axeAll.length
+      ? axeAll.join('; ')
+      : '0 violations (idle, emergency, curtain, light theme, 390px phone)',
   );
 
   step('memory soak');

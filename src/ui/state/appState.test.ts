@@ -163,6 +163,7 @@ describe('appReducer state machine', () => {
         frameProcessingMs: 30,
         fps: 4,
         tensorCount: 120,
+        vehicleInView: false,
       },
     ]);
     const curtain = run([{ type: 'CURTAIN', enabled: true }], withVision);
@@ -205,6 +206,7 @@ describe('appReducer state machine', () => {
         frameProcessingMs: 33,
         fps: 3.9,
         tensorCount: 250,
+        vehicleInView: false,
       },
       { type: 'SPEECH_ENGINE', mode: 'WEB_SPEECH_MOBILE' },
       { type: 'AUDIO_UNLOCKED' },

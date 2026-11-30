@@ -1,44 +1,62 @@
 import type { LanguageTag, SimulatorActionId, SimulatorTriggerAction } from '../../contracts';
 
+export type SimulatorBadge = 'On-device' | 'Cloud' | 'Voice command' | 'Safety';
+
 export interface SimulatorButton {
   actionId: SimulatorActionId;
-  icon: string;
-  /** Hint line under the button (what the trigger exercises). */
-  hint: string;
+  /** Short pipeline badge shown on the tile. */
+  badge: SimulatorBadge;
+  /** One-line description of what the tile exercises. */
+  description: string;
   tone: 'default' | 'danger';
   wide?: boolean;
-  /** Needs the Gemini key; shows "key not set" when it is missing. */
+  /** Needs the Gemini key and a network connection. */
   cloud?: boolean;
 }
 
 export const SIMULATOR_BUTTONS: readonly SimulatorButton[] = [
-  { actionId: 'TRIGGER_FIND_BOTTLE', icon: '🔍', hint: 'Edge: object find', tone: 'default' },
   {
-    actionId: 'TRIGGER_CLEARANCE_CHECK',
-    icon: '🪑',
-    hint: 'Edge: clearance check',
+    actionId: 'TRIGGER_SCENE_SUMMARY',
+    badge: 'On-device',
+    description: 'Describes what the camera sees',
     tone: 'default',
   },
-  { actionId: 'TRIGGER_SCENE_SUMMARY', icon: '👁️', hint: 'Edge: scene summary', tone: 'default' },
+  {
+    actionId: 'TRIGGER_FIND_BOTTLE',
+    badge: 'On-device',
+    description: 'Finds an object and says where it is',
+    tone: 'default',
+  },
+  {
+    actionId: 'TRIGGER_CLEARANCE_CHECK',
+    badge: 'On-device',
+    description: 'Checks the path ahead for obstacles',
+    tone: 'default',
+  },
+  {
+    actionId: 'TRIGGER_PRIVACY_TOGGLE',
+    badge: 'Voice command',
+    description: 'Hides or shows the camera by voice',
+    tone: 'default',
+  },
   {
     actionId: 'TRIGGER_CURRENCY_CHECK',
-    icon: '💵',
-    hint: 'Cloud: Gemini currency',
+    badge: 'Cloud',
+    description: 'Gemini reads the banknote value',
     tone: 'default',
     cloud: true,
   },
   {
     actionId: 'TRIGGER_MEDICINE_OCR',
-    icon: '💊',
-    hint: 'Cloud: Gemini OCR',
+    badge: 'Cloud',
+    description: 'Gemini reads the medicine label',
     tone: 'default',
     cloud: true,
   },
-  { actionId: 'TRIGGER_PRIVACY_TOGGLE', icon: '🛡️', hint: 'Voice command path', tone: 'default' },
   {
     actionId: 'TRIGGER_EMERGENCY_SIM',
-    icon: '⚠️',
-    hint: '880 Hz tone + alert + haptics',
+    badge: 'Safety',
+    description: 'Runs the real alert on the detected vehicle (880 Hz tone + voice + haptics)',
     tone: 'danger',
     wide: true,
   },

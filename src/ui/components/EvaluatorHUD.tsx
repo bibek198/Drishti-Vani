@@ -53,9 +53,10 @@ export function EvaluatorHUD(props: EvaluatorHUDProps) {
       isEmergencyAlertActive,
       hazardTrackId,
     });
-    // Typography scales with the on-screen canvas width (600 CSS px ≈ 1×), within legible bounds.
+    // Typography grows with the on-screen canvas width (≥ 720 CSS px → up to 1.25×) but never
+    // shrinks below 1×, so HUD labels stay ≥ 14 CSS px even on a 360 px phone.
     const cssWidth = size.width / size.dpr;
-    const sizeFactor = Math.min(1.25, Math.max(0.8, cssWidth / 600));
+    const sizeFactor = Math.min(1.25, Math.max(1, cssWidth / 720));
     renderHud(ctx, hud, decay, Date.now(), telemetry, size.dpr * sizeFactor);
   }, [size, active, decay, isCurtainActive, isEmergencyAlertActive, hazardTrackId, telemetry]);
 

@@ -3,7 +3,9 @@ import type { LanguageTag, SimulatorTriggerAction } from '../../contracts';
 import { SpeechIngestionBridge } from '../../engine/audio/speechIngestion';
 import {
   DrishtiRuntime,
+  defaultHandsFree,
   defaultSpeechMode,
+  defaultVoiceLanguage,
   type RuntimeStatus,
   type SpeechMode,
 } from '../../engine/runtime';
@@ -32,6 +34,10 @@ function statusToAction(status: RuntimeStatus): AppAction {
       return { type: 'AUDIO_UNLOCKED' };
     case 'cloud':
       return { type: 'CLOUD_STATUS', configured: status.configured };
+    case 'network':
+      return { type: 'NETWORK', online: status.online };
+    case 'hazard-refused':
+      return { type: 'HAZARD_REFUSED', reason: status.reason, at: Date.now() };
     case 'vision':
       return {
         type: 'VISION_FRAME',
@@ -40,6 +46,7 @@ function statusToAction(status: RuntimeStatus): AppAction {
         frameProcessingMs: status.frameProcessingMs,
         fps: status.fps,
         tensorCount: status.tensorCount,
+        vehicleInView: status.vehicleInView,
       };
   }
 }
@@ -47,8 +54,14 @@ function statusToAction(status: RuntimeStatus): AppAction {
 export interface DrishtiActions {
   toggleCurtain: () => void;
   setSpeechEngine: (mode: SpeechMode) => void;
+  setHandsFree: (handsFree: boolean) => void;
+  setVoiceLanguage: (language: LanguageTag) => void;
+  /** Tap-to-ask: one listening session (also interrupts a reply). */
+  ask: () => void;
+  retryCamera: () => void;
   injectQuery: (transcript: string, language?: LanguageTag) => void;
-  simulateHazard: () => boolean;
+  /** Hazard check on a real detected vehicle; false when none is in view. */
+  checkHazard: () => boolean;
   triggerSimulator: (action: SimulatorTriggerAction) => void;
 }
 
@@ -67,19 +80,24 @@ export function useDrishtiRuntime(): DrishtiRuntimeHandle {
       defaultSpeechMode(),
       SpeechIngestionBridge.isWebSpeechSupported(),
       Date.now(),
+      { handsFree: defaultHandsFree(), voiceLanguage: defaultVoiceLanguage() },
     ),
   );
   const videoRef = useRef<HTMLVideoElement>(null);
   const wisprRef = useRef<HTMLInputElement>(null);
   const runtimeRef = useRef<DrishtiRuntime | null>(null);
-  const initialSpeechMode = useRef(state.ui.speechEngine);
+  const initial = useRef({
+    speechMode: state.ui.speechEngine,
+    handsFree: state.ui.handsFree,
+    voiceLanguage: state.ui.voiceLanguage,
+  });
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
     const runtime = new DrishtiRuntime({
-      speechMode: initialSpeechMode.current,
+      ...initial.current,
       onStatus: (status) => {
         dispatch(statusToAction(status));
       },
@@ -90,6 +108,20 @@ export function useDrishtiRuntime(): DrishtiRuntimeHandle {
     const unsubscribers = [
       bus.on('speech:ingested', (event) => {
         dispatch({ type: 'SPEECH_INGESTED', event });
+      }),
+      bus.on('speech:interim', (event) => {
+        dispatch({ type: 'INTERIM', transcript: event.transcript });
+      }),
+      bus.on('speech:rejected', (event) => {
+        dispatch({
+          type: 'REJECTED',
+          transcript: event.transcript,
+          reason: event.reason,
+          at: event.timestamp,
+        });
+      }),
+      bus.on('mic:status', (status) => {
+        dispatch({ type: 'MIC', status });
       }),
       bus.on('query:answered', (answer) => {
         dispatch({ type: 'QUERY_ANSWERED', answer });
@@ -107,20 +139,23 @@ export function useDrishtiRuntime(): DrishtiRuntimeHandle {
     ];
     const detachWispr = wisprRef.current ? runtime.attachWisprInput(wisprRef.current) : null;
 
-    // Autoplay policy: the first tap or keypress (including Wispr Flow typing) unlocks audio.
+    // Autoplay policy: the first tap, keypress or dictation into the Ask field unlocks audio.
     const unlock = (): void => {
       runtime.unlockAudio();
       window.removeEventListener('pointerdown', unlock, true);
       window.removeEventListener('keydown', unlock, true);
+      window.removeEventListener('input', unlock, true);
     };
     window.addEventListener('pointerdown', unlock, true);
     window.addEventListener('keydown', unlock, true);
+    window.addEventListener('input', unlock, true);
 
     void runtime.start(video);
 
     return () => {
       window.removeEventListener('pointerdown', unlock, true);
       window.removeEventListener('keydown', unlock, true);
+      window.removeEventListener('input', unlock, true);
       detachWispr?.();
       unsubscribers.forEach((u) => {
         u();
@@ -140,19 +175,57 @@ export function useDrishtiRuntime(): DrishtiRuntimeHandle {
     dispatch({ type: 'SPEECH_ENGINE', mode });
   }, []);
 
+  const setHandsFree = useCallback((handsFree: boolean) => {
+    runtimeRef.current?.setHandsFree(handsFree);
+    dispatch({ type: 'SETTINGS', handsFree });
+  }, []);
+
+  const setVoiceLanguage = useCallback((voiceLanguage: LanguageTag) => {
+    runtimeRef.current?.setVoiceLanguage(voiceLanguage);
+    dispatch({ type: 'SETTINGS', voiceLanguage });
+  }, []);
+
+  const ask = useCallback(() => {
+    runtimeRef.current?.ask();
+  }, []);
+
+  const retryCamera = useCallback(() => {
+    void runtimeRef.current?.retryCamera();
+  }, []);
+
   const injectQuery = useCallback((transcript: string, language?: LanguageTag) => {
     runtimeRef.current?.injectQuery(transcript, language);
   }, []);
 
-  const simulateHazard = useCallback(() => runtimeRef.current?.simulateHazard() ?? false, []);
+  const checkHazard = useCallback(() => runtimeRef.current?.checkVehicleHazard() ?? false, []);
 
   const triggerSimulator = useCallback((action: SimulatorTriggerAction) => {
     runtimeRef.current?.bus.emit('simulator:trigger', action);
   }, []);
 
   const actions = useMemo<DrishtiActions>(
-    () => ({ toggleCurtain, setSpeechEngine, injectQuery, simulateHazard, triggerSimulator }),
-    [toggleCurtain, setSpeechEngine, injectQuery, simulateHazard, triggerSimulator],
+    () => ({
+      toggleCurtain,
+      setSpeechEngine,
+      setHandsFree,
+      setVoiceLanguage,
+      ask,
+      retryCamera,
+      injectQuery,
+      checkHazard,
+      triggerSimulator,
+    }),
+    [
+      toggleCurtain,
+      setSpeechEngine,
+      setHandsFree,
+      setVoiceLanguage,
+      ask,
+      retryCamera,
+      injectQuery,
+      checkHazard,
+      triggerSimulator,
+    ],
   );
 
   return { state, videoRef, wisprRef, runtimeRef, actions };

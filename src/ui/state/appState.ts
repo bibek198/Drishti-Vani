@@ -1,11 +1,15 @@
 import { DRISHTI_CONFIG } from '../../config/constants';
 import type {
   AudioMutexState,
+  InputMethod,
+  LanguageTag,
+  MicStatus,
   DetectedObjectRecord,
   DrishtiVaniAppState,
   EmergencyHazardState,
   QueryAnsweredEvent,
   SpeechIngestionEvent,
+  SpeechSourceType,
   SystemState,
 } from '../../contracts';
 import { IDLE_HAZARD_STATE } from '../../engine/vision/looming';
@@ -30,6 +34,19 @@ export interface AppViewState extends DrishtiVaniAppState {
     initError: InitErrorCode | null;
     tensorCount: number | null;
     visionBackend: string | null;
+    /** Live partial transcript while the user is speaking / dictating. */
+    interimTranscript: string;
+    /** Last utterance the gate dropped (shown as "didn't catch a question"). */
+    lastRejected: { transcript: string; reason: string; at: number } | null;
+    mic: MicStatus;
+    online: boolean;
+    vehicleInView: boolean;
+    handsFree: boolean;
+    voiceLanguage: LanguageTag;
+    lastSource: SpeechSourceType | null;
+    lastInputMethod: InputMethod | null;
+    /** Hazard check refused (no vehicle in view / cooldown); timestamp keys a toast. */
+    hazardRefused: { reason: 'NO_VEHICLE' | 'COOLDOWN_OR_DISABLED'; at: number } | null;
   };
 }
 
@@ -50,16 +67,24 @@ export type AppAction =
       frameProcessingMs: number;
       fps: number;
       tensorCount: number | null;
+      vehicleInView: boolean;
     }
   | { type: 'LUMINANCE'; value: number }
   | { type: 'SPEECH_ENGINE'; mode: SpeechEngineMode }
   | { type: 'AUDIO_UNLOCKED' }
-  | { type: 'CLOUD_STATUS'; configured: boolean };
+  | { type: 'CLOUD_STATUS'; configured: boolean }
+  | { type: 'INTERIM'; transcript: string }
+  | { type: 'REJECTED'; transcript: string; reason: string; at: number }
+  | { type: 'MIC'; status: MicStatus }
+  | { type: 'NETWORK'; online: boolean }
+  | { type: 'HAZARD_REFUSED'; reason: 'NO_VEHICLE' | 'COOLDOWN_OR_DISABLED'; at: number }
+  | { type: 'SETTINGS'; handsFree?: boolean; voiceLanguage?: LanguageTag };
 
 export function createInitialState(
   speechEngine: SpeechEngineMode,
   webSpeechSupported: boolean,
   sessionStartTime: number,
+  options: { handsFree?: boolean; voiceLanguage?: LanguageTag } = {},
 ): AppViewState {
   return {
     systemState: 'STATE_INITIALIZING',
@@ -102,6 +127,16 @@ export function createInitialState(
       initError: null,
       tensorCount: null,
       visionBackend: null,
+      interimTranscript: '',
+      lastRejected: null,
+      mic: { mode: 'off', listening: false, error: null },
+      online: true,
+      vehicleInView: false,
+      handsFree: options.handsFree ?? true,
+      voiceLanguage: options.voiceLanguage ?? 'en-IN',
+      lastSource: null,
+      lastInputMethod: null,
+      hazardRefused: null,
     },
   };
 }
@@ -155,7 +190,12 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
           lastLanguage: action.event.detectedLanguage,
           activeSpeechSource: action.event.source,
         },
-        ui: { ...state.ui, pendingTranscript: action.event.rawTranscript },
+        ui: {
+          ...state.ui,
+          pendingTranscript: action.event.rawTranscript,
+          interimTranscript: '',
+          lastRejected: null,
+        },
       };
       return emergency || initializing ? next : withSystem(next, 'STATE_PROCESSING');
     }
@@ -180,6 +220,8 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
           pendingTranscript: null,
           lastIntentLabel: a.intent.intent,
           lastCloudError: a.cloudError ?? null,
+          lastSource: a.source ?? null,
+          lastInputMethod: a.inputMethod ?? null,
         },
       };
       // Silent replies (acknowledgements) go straight back to rest.
@@ -240,7 +282,11 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
           decayRingBuffer: action.decay,
         },
         telemetry: { ...state.telemetry, lastFrameProcessingMs: action.frameProcessingMs },
-        ui: { ...state.ui, tensorCount: action.tensorCount },
+        ui: {
+          ...state.ui,
+          tensorCount: action.tensorCount,
+          vehicleInView: action.vehicleInView,
+        },
       };
 
     case 'LUMINANCE':
@@ -251,6 +297,49 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
         ...state,
         audio: { ...state.audio, activeSpeechSource: action.mode },
         ui: { ...state.ui, speechEngine: action.mode },
+      };
+
+    case 'INTERIM':
+      return state.ui.interimTranscript === action.transcript
+        ? state
+        : { ...state, ui: { ...state.ui, interimTranscript: action.transcript } };
+
+    case 'REJECTED':
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          interimTranscript: '',
+          lastRejected: { transcript: action.transcript, reason: action.reason, at: action.at },
+        },
+      };
+
+    case 'MIC':
+      return {
+        ...state,
+        hardware: { ...state.hardware, microphoneActive: action.status.listening },
+        ui: { ...state.ui, mic: action.status },
+      };
+
+    case 'NETWORK':
+      return state.ui.online === action.online
+        ? state
+        : { ...state, ui: { ...state.ui, online: action.online } };
+
+    case 'HAZARD_REFUSED':
+      return {
+        ...state,
+        ui: { ...state.ui, hazardRefused: { reason: action.reason, at: action.at } },
+      };
+
+    case 'SETTINGS':
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          handsFree: action.handsFree ?? state.ui.handsFree,
+          voiceLanguage: action.voiceLanguage ?? state.ui.voiceLanguage,
+        },
       };
 
     case 'CLOUD_STATUS':
