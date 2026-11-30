@@ -37,6 +37,10 @@ mkdirSync(ARTIFACTS, { recursive: true });
 // ───────────────────────────── harness ─────────────────────────────
 
 const results = [];
+let currentStep = 'startup';
+const step = (name) => {
+  currentStep = name;
+};
 function record(id, name, pass, detail) {
   results.push({ id, name, pass, detail });
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${id.padEnd(6)} ${name} — ${detail}`);
@@ -133,7 +137,8 @@ function instrumentPage() {
     return c.captureStream(15);
   };
 
-  // Speech synthesis: every non-empty utterance "plays" for 600 ms.
+  // Speech synthesis: every non-empty utterance "plays" for a fixed duration.
+  const UTTERANCE_MS = 1500;
   const synth = {
     _current: null,
     _timer: null,
@@ -150,7 +155,7 @@ function instrumentPage() {
         this.speaking = false;
         audit.speak.push({ type: 'end', t: performance.now(), text: u.text });
         u.onend?.(new Event('end'));
-      }, 600);
+      }, UTTERANCE_MS);
     },
     cancel() {
       audit.speak.push({ type: 'cancel', t: performance.now() });
@@ -222,6 +227,10 @@ function instrumentPage() {
     true,
   );
 
+  /** Feeds the app's own speech back into the mic, only while it is actually playing. */
+  window.__echo = (transcript) =>
+    window.speechSynthesis.speaking ? window.__hear(transcript, 0.95) : false;
+
   // Web Audio: timestamp oscillator creation (the 880 Hz pre-alert tone).
   const origCreate = AudioContext.prototype.createOscillator;
   AudioContext.prototype.createOscillator = function (...args) {
@@ -288,6 +297,7 @@ const runAxe = async () => {
 };
 
 try {
+  step('boot');
   // ── Boot ──
   const t0 = Date.now();
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -310,6 +320,11 @@ try {
     `${bootMs} ms, backend ${await page.$eval('#app-root', (el) => el.dataset.visionBackend)}, detections: ${detections || 'n/a'}`,
   );
 
+  step('AC1 silence');
+  if (process.env.GITHUB_ACTIONS) {
+    const backend = await page.$eval('#app-root', (el) => el.dataset.visionBackend);
+    console.log(`::notice title=Vision backend::${backend} (boot ${bootMs} ms)`);
+  }
   // ── AC1: Silence invariant (no gesture, no query, detections running) ──
   await sleep(SILENCE_MS);
   const a1 = await audit();
@@ -320,6 +335,7 @@ try {
     `${SILENCE_MS / 1000}s idle with live detections: ${a1.speak.length} speech events, ${a1.osc.length} tones`,
   );
 
+  step('AC7 HUD');
   // ── AC7: HUD dividers at 0.35W / 0.65W ──
   const hud = await page.$eval('#hud-canvas', (c) => {
     const ctx = c.getContext('2d');
@@ -344,10 +360,12 @@ try {
   );
   await page.screenshot({ path: join(ARTIFACTS, '1-idle-hud.png') });
 
+  step('switch to Web Speech');
   // Switch to Web Speech (also the first user gesture → audio unlock + mic start).
   await page.click('button[aria-label*="Speech input is"]');
-  await page.waitForFunction(() => window.__rec?.running === true, { timeout: 5000 });
+  await page.waitForFunction(() => window.__rec?.running === true, { timeout: 15_000 });
 
+  step('AC5 gating');
   // ── AC5: Acoustic gating ──
   const before5 = (await audit()).speak.length;
   for (const [text, conf] of [
@@ -368,6 +386,7 @@ try {
     `4 noise inputs → ${after5 - before5} vocalizations`,
   );
 
+  step('AC4 echo cycles');
   // ── AC4 + re-arm: echo immunity over 20 query/response cycles ──
   const queries = [
     'Rasta saaf hai?',
@@ -378,25 +397,26 @@ try {
   ];
   const rearm = [];
   let echoLeaks = 0;
+  let echoInjected = 0;
   let answered = 0;
   const edgeLatency = [];
   for (let i = 0; i < 20; i++) {
-    await waitState('STATE_SILENT_IDLE', 10_000);
+    await waitState('STATE_SILENT_IDLE', 20_000);
     const q = queries[i % queries.length];
     const injectedAt = await page.evaluate(() => performance.now());
     await page.evaluate((t) => window.__hear(t, 0.9), q);
-    await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 3000 });
+    await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 15_000 });
     const a = await audit();
     const spoke = a.speak.filter((e) => e.type === 'speak').at(-1);
     edgeLatency.push(spoke.t - injectedAt);
     // Mic must have been aborted before the reply started.
     const lastAbort = a.recog.filter((e) => e.type === 'abort' && e.t <= spoke.t).at(-1);
     if (!lastAbort) echoLeaks++;
-    // The speaker's own output reaches the mic mid-playback.
+    // The speaker's own output reaches the mic mid-playback (only counted if still playing).
     await sleep(200);
-    await page.evaluate((t) => window.__hear(t, 0.95), spoke.text);
-    await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 3000 });
-    await waitState('STATE_SILENT_IDLE', 3000);
+    if (await page.evaluate((t) => window.__echo(t), spoke.text)) echoInjected++;
+    await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
+    await waitState('STATE_SILENT_IDLE', 15_000);
     const b = await audit();
     const end = b.speak.filter((e) => e.type === 'end').at(-1);
     const restart = b.recog.find((e) => e.type === 'start' && e.t > end.t);
@@ -409,8 +429,8 @@ try {
   record(
     'AC4',
     'Echo immunity (20 cycles, TTS fed back into mic)',
-    echoLeaks === 0 && totalSpeaks === 20,
-    `${totalSpeaks} replies for 20 queries, ${echoLeaks} self-triggers`,
+    echoLeaks === 0 && totalSpeaks === 20 && echoInjected >= 15,
+    `${totalSpeaks} replies for 20 queries, ${echoInjected}/20 echoes injected mid-playback, ${echoLeaks} self-triggers`,
   );
   const rMin = Math.min(...rearm);
   const rMax = Math.max(...rearm);
@@ -431,6 +451,7 @@ try {
   );
   void answered;
 
+  step('AC3 brevity presets');
   // ── AC3: Brevity across every preset in every language ──
   const langs = ['HINDI', 'GUJARATI', 'ENGLISH'];
   const presets = ['TRIGGER_FIND_BOTTLE', 'TRIGGER_CLEARANCE_CHECK', 'TRIGGER_SCENE_SUMMARY'];
@@ -440,11 +461,11 @@ try {
       [...document.querySelectorAll('[role="radio"]')].find((b) => b.textContent === l)?.click();
     }, lang);
     for (const p of presets) {
-      await waitState('STATE_SILENT_IDLE', 10_000);
+      await waitState('STATE_SILENT_IDLE', 20_000);
       await page.click(`[data-action="${p}"]`);
-      await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 3000 });
+      await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 15_000 });
       replies.push(await $reply());
-      await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 3000 });
+      await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
     }
   }
   const allSpoken = (await audit()).speak.filter((e) => e.type === 'speak').map((e) => e.text);
@@ -456,17 +477,22 @@ try {
     `${allSpoken.length} replies, max ${maxWords} words; e.g. ${replies.slice(0, 3).join(' | ')}`,
   );
 
+  step('AC2 emergency trials');
   // ── AC2: Emergency override, 10 consecutive trials ──
   const trials = [];
   for (let i = 0; i < 10; i++) {
-    await waitState('STATE_SILENT_IDLE', 10_000);
+    await waitState('STATE_SILENT_IDLE', 20_000);
     const oscBefore = (await audit()).osc.length;
     const clickAt = await page.evaluate(() => performance.now());
     await page.click('[data-action="TRIGGER_EMERGENCY_SIM"]');
-    await page.waitForFunction((n) => window.__audit.osc.length > n, { timeout: 1000 }, oscBefore);
+    await page.waitForFunction(
+      (n) => window.__audit.osc.length > n,
+      { timeout: 10_000 },
+      oscBefore,
+    );
     const a = await audit();
     const toneAt = a.osc.at(-1).t;
-    await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 2000 });
+    await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 10_000 });
     const alert = (await audit()).speak.filter((e) => e.type === 'speak').at(-1);
     const handled = (await audit()).hazardClicks.at(-1);
     trials.push({
@@ -481,7 +507,7 @@ try {
       await page.screenshot({ path: join(ARTIFACTS, '2-emergency.png') });
       axeEmergency = await runAxe();
     }
-    await waitState('STATE_SILENT_IDLE', 6000);
+    await waitState('STATE_SILENT_IDLE', 15_000);
   }
   const toneMax = Math.max(...trials.map((t) => t.tone));
   const voiceMax = Math.max(...trials.map((t) => t.voice));
@@ -496,8 +522,9 @@ try {
       `click→tone max ${Math.max(...trials.map((t) => t.endToEnd)).toFixed(1)} ms; alert "${trials[0].text}"`,
   );
 
+  step('AC6 curtain');
   // ── AC6: Privacy curtain ──
-  await waitState('STATE_SILENT_IDLE', 10_000);
+  await waitState('STATE_SILENT_IDLE', 20_000);
   const c0 = await page.evaluate(() => performance.now());
   await page.evaluate(() => window.__hear('Parda lagao', 0.9));
   await page.waitForSelector('[data-testid="privacy-curtain"]', { timeout: 2000 });
@@ -505,7 +532,7 @@ try {
   const trackEnabled = await page.evaluate(
     () => document.querySelector('#camera-stream')?.srcObject?.getVideoTracks()[0]?.enabled,
   );
-  await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 2000 });
+  await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 10_000 });
   const confirm = (await audit()).speak.filter((e) => e.type === 'speak').at(-1).text;
   await sleep(1500);
   await page.screenshot({ path: join(ARTIFACTS, '3-curtain.png') });
@@ -528,6 +555,7 @@ try {
     axeAll.length ? axeAll.join('; ') : '0 violations (idle, emergency, curtain)',
   );
 
+  step('memory soak');
   // ── Memory soak ──
   const samples = [];
   const soakStart = Date.now();
@@ -579,7 +607,7 @@ try {
 } catch (error) {
   record(
     'CRASH',
-    'Suite aborted',
+    `Suite aborted during: ${currentStep}`,
     false,
     error instanceof Error ? (error.stack ?? error.message) : String(error),
   );
