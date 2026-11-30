@@ -40,6 +40,11 @@ const results = [];
 function record(id, name, pass, detail) {
   results.push({ id, name, pass, detail });
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${id.padEnd(6)} ${name} — ${detail}`);
+  if (!pass && process.env.GITHUB_ACTIONS) {
+    // Annotations are visible on the public run page without log access.
+    const esc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+    console.log(`::error title=${esc(`${id} ${name}`)}::${esc(detail)}`);
+  }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const words = (t) => t.replace(/[“”"]/g, '').trim().split(/\s+/).filter(Boolean).length;
