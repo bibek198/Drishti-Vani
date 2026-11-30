@@ -49,6 +49,11 @@ export const DRISHTI_CONFIG = {
     POST_SPEECH_REARM_DELAY_MS: 85, // Within 80-100 ms specification
   },
 
+  // Haptic patterns for navigator.vibrate (UI brief §5)
+  HAPTICS: {
+    EMERGENCY_ALARM: [200, 100, 200, 100, 300],
+  },
+
   // Cloud Multimodal Inspection (Gemini 1.5 Flash)
   CLOUD: {
     GEMINI_MODEL: 'gemini-1.5-flash',
