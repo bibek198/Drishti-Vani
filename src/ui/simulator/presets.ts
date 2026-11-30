@@ -7,6 +7,8 @@ export interface SimulatorButton {
   hint: string;
   tone: 'default' | 'danger';
   wide?: boolean;
+  /** Needs the Gemini key; shows "key not set" when it is missing. */
+  cloud?: boolean;
 }
 
 export const SIMULATOR_BUTTONS: readonly SimulatorButton[] = [
@@ -23,8 +25,15 @@ export const SIMULATOR_BUTTONS: readonly SimulatorButton[] = [
     icon: '💵',
     hint: 'Cloud: Gemini currency',
     tone: 'default',
+    cloud: true,
   },
-  { actionId: 'TRIGGER_MEDICINE_OCR', icon: '💊', hint: 'Cloud: Gemini OCR', tone: 'default' },
+  {
+    actionId: 'TRIGGER_MEDICINE_OCR',
+    icon: '💊',
+    hint: 'Cloud: Gemini OCR',
+    tone: 'default',
+    cloud: true,
+  },
   { actionId: 'TRIGGER_PRIVACY_TOGGLE', icon: '🛡️', hint: 'Voice command path', tone: 'default' },
   {
     actionId: 'TRIGGER_EMERGENCY_SIM',

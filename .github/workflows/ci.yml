@@ -121,12 +121,53 @@ jobs:
           path: e2e/artifacts
           retention-days: 14
 
+  docker:
+    name: Docker (judges' one-command start, no keys)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Ensure no .env is present (app must start without one)
+        run: test ! -e .env
+
+      - name: docker compose up
+        run: docker compose up -d --build
+
+      - name: Wait for healthy container
+        run: |
+          cid=$(docker compose ps -q drishti-vani)
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' "$cid")
+            echo "health: $status"
+            [ "$status" = healthy ] && exit 0
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+
+      - name: Port 3000 serves the app (not a default server page)
+        run: |
+          html=$(curl -fsS http://localhost:3000/)
+          echo "$html" | grep -q '<title>Drishti-Vani</title>'
+          if echo "$html" | grep -qi 'welcome to nginx'; then echo "default page served"; exit 1; fi
+          js=$(echo "$html" | grep -o 'src="/assets/[^"]*\.js"' | head -1 | cut -d'"' -f2)
+          test -n "$js"
+          curl -fsS -o /dev/null "http://localhost:3000$js"
+          echo "OK: app shell and bundle $js served on :3000"
+
+      - name: Logs and teardown
+        if: always()
+        run: |
+          docker compose logs --tail=50
+          docker compose down
+
   # ───────────── Continuous deployment: GitHub Pages (main only, after every gate passes) ─────────────
 
   pages-build:
     name: Build for GitHub Pages
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [policy, verify, acceptance]
+    needs: [policy, verify, acceptance, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

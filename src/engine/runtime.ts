@@ -27,6 +27,7 @@ export type RuntimeStatus =
   | { type: 'curtain'; enabled: boolean }
   | { type: 'luminance'; value: number }
   | { type: 'audio-unlocked' }
+  | { type: 'cloud'; configured: boolean }
   | {
       type: 'vision';
       active: DetectedObjectRecord[];
@@ -166,6 +167,7 @@ export class DrishtiRuntime {
   /** Starts camera and vision. Resolves once the sentinel is running (or failed). */
   async start(video: HTMLVideoElement): Promise<void> {
     this.video = video;
+    this.opts.onStatus({ type: 'cloud', configured: this.gemini.isConfigured() });
     try {
       await this.camera.start(video);
       if (this.isDisposed()) return;

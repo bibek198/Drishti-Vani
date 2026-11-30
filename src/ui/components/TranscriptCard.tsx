@@ -7,6 +7,7 @@ interface TranscriptCardProps {
   path: ResolutionPath;
   systemState: SystemState;
   cloudError: string | null;
+  cloudConfigured: boolean;
 }
 
 const PATH_LABEL: Record<ResolutionPath, string> = {
@@ -23,8 +24,11 @@ export function TranscriptCard({
   path,
   systemState,
   cloudError,
+  cloudConfigured,
 }: TranscriptCardProps) {
   const hasInteraction = query !== '';
+  const errorLabel =
+    cloudError === 'API_KEY_INVALID' && !cloudConfigured ? 'GEMINI KEY NOT SET' : cloudError;
   return (
     <section aria-label="Speech Transcript Card" className="shrink-0 px-3 pt-3">
       <div className="bg-surface-alt border-border min-h-[110px] rounded-xl border p-4">
@@ -55,7 +59,7 @@ export function TranscriptCard({
               <span id="metric-latency">⏱ LATENCY: {Math.round(latencyMs)}ms</span>
               <span id="metric-path" className="text-primary">
                 PATH: {PATH_LABEL[path]}
-                {cloudError ? ` • ${cloudError}` : ''}
+                {errorLabel ? ` • ${errorLabel}` : ''}
               </span>
             </div>
           </>

@@ -73,9 +73,11 @@ export function App() {
         path={state.telemetry.lastResolutionPath}
         systemState={state.systemState}
         cloudError={state.ui.lastCloudError}
+        cloudConfigured={state.ui.cloudConfigured}
       />
       <QuickTestDrawer
         curtainEnabled={state.hardware.isCurtainEnabled}
+        cloudConfigured={state.ui.cloudConfigured}
         onTrigger={actions.triggerSimulator}
       />
     </main>

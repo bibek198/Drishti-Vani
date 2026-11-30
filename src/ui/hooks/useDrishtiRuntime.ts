@@ -30,6 +30,8 @@ function statusToAction(status: RuntimeStatus): AppAction {
       return { type: 'LUMINANCE', value: status.value };
     case 'audio-unlocked':
       return { type: 'AUDIO_UNLOCKED' };
+    case 'cloud':
+      return { type: 'CLOUD_STATUS', configured: status.configured };
     case 'vision':
       return {
         type: 'VISION_FRAME',

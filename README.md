@@ -14,7 +14,20 @@ every reply.
 - **Vision:** COCO-SSD (lite MobileNet v2) on WebGL at ≤ 4 FPS, entirely on-device.
 - **Cloud (optional):** Gemini Flash for reading currency notes and medicine strips.
 
-## Quick start
+## Run with Docker (one command)
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:3000**. No `.env` file or API key is needed. Camera and microphone
+work because `localhost` is a secure context; allow both when Chrome asks, then tap once to
+enable voice. Features that need the optional Gemini key show **"key not set"**.
+
+Live build: **https://bibek198.github.io/Drishti-Vani/** (HTTPS, works directly on phones).
+Real-device testing and demo guide: [docs/DEMO.md](docs/DEMO.md).
+
+## Quick start (development)
 
 ```bash
 npm install
@@ -29,6 +42,9 @@ until the first tap or keypress; Wispr Flow typing counts as a keypress.
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `VITE_GEMINI_API_KEY` | Enables the cloud inspection path (currency, medicine, "what is this")                                                     |
 | `VITE_GEMINI_MODEL`   | Model override; defaults to `gemini-1.5-flash` per the spec. Set this to a current Flash model if that version is retired. |
+
+For Docker, put the same variables in a `.env` file (or export them) before
+`docker compose up --build`; they are passed as build arguments.
 
 Without a key, spatial queries and emergency alerts still work fully on-device. Cloud queries
 reply with a short spoken "cloud unavailable" message.
@@ -68,6 +84,8 @@ CI runs on every push and pull request to `main`:
 2. **verify:** strict typecheck, lint with zero warnings, Prettier, unit tests, build
 3. **acceptance:** `npm run e2e`, which serves the production build and drives headless Chrome
    with an instrumented camera, speech synthesis, speech recognition and Web Audio
+4. **docker:** `docker compose up --build` with no `.env`, then checks that port 3000 serves the app
+5. **pages-build / pages-deploy:** on `main`, after all of the above, publishes to GitHub Pages
 
 The acceptance suite maps to PRD §9 and TRD §9.2:
 

@@ -21,6 +21,8 @@ export interface AppViewState extends DrishtiVaniAppState {
     speechEngine: SpeechEngineMode;
     webSpeechSupported: boolean;
     audioUnlocked: boolean;
+    /** False when no Gemini key was provided at build time ("key not set"). */
+    cloudConfigured: boolean;
     /** Transcript currently being processed (status pill "LISTENING: …"). */
     pendingTranscript: string | null;
     lastIntentLabel: string | null;
@@ -51,7 +53,8 @@ export type AppAction =
     }
   | { type: 'LUMINANCE'; value: number }
   | { type: 'SPEECH_ENGINE'; mode: SpeechEngineMode }
-  | { type: 'AUDIO_UNLOCKED' };
+  | { type: 'AUDIO_UNLOCKED' }
+  | { type: 'CLOUD_STATUS'; configured: boolean };
 
 export function createInitialState(
   speechEngine: SpeechEngineMode,
@@ -92,6 +95,7 @@ export function createInitialState(
       speechEngine,
       webSpeechSupported,
       audioUnlocked: false,
+      cloudConfigured: false,
       pendingTranscript: null,
       lastIntentLabel: null,
       lastCloudError: null,
@@ -248,6 +252,11 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
         audio: { ...state.audio, activeSpeechSource: action.mode },
         ui: { ...state.ui, speechEngine: action.mode },
       };
+
+    case 'CLOUD_STATUS':
+      return state.ui.cloudConfigured === action.configured
+        ? state
+        : { ...state, ui: { ...state.ui, cloudConfigured: action.configured } };
 
     case 'AUDIO_UNLOCKED':
       return state.ui.audioUnlocked

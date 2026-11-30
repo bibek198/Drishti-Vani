@@ -218,3 +218,12 @@ describe('appReducer state machine', () => {
     expect(s.hardware.sceneLuminance).toBe(31);
   });
 });
+
+describe('cloud configuration status', () => {
+  it('defaults to "key not set" and records the runtime report', () => {
+    const s0 = createInitialState('WISPR_FLOW_DESKTOP', true, 0);
+    expect(s0.ui.cloudConfigured).toBe(false);
+    expect(run([{ type: 'CLOUD_STATUS', configured: true }]).ui.cloudConfigured).toBe(true);
+    expect(run([{ type: 'CLOUD_STATUS', configured: false }], s0)).toBe(s0);
+  });
+});

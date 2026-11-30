@@ -4,6 +4,7 @@ import { buildSimulatorAction, SIMULATOR_BUTTONS } from '../simulator/presets';
 
 interface QuickTestDrawerProps {
   curtainEnabled: boolean;
+  cloudConfigured: boolean;
   onTrigger: (action: SimulatorTriggerAction) => void;
 }
 
@@ -19,7 +20,11 @@ const FLASH_MS = 150;
  * Evaluator test bench (UI brief §6): fires the exact same pipelines as speech, for noisy
  * halls. Collapsible so it never pushes the camera view off a phone screen.
  */
-export function QuickTestDrawer({ curtainEnabled, onTrigger }: QuickTestDrawerProps) {
+export function QuickTestDrawer({
+  curtainEnabled,
+  cloudConfigured,
+  onTrigger,
+}: QuickTestDrawerProps) {
   const [open, setOpen] = useState(true);
   const [language, setLanguage] = useState<LanguageTag>('hi-IN');
   const [flashing, setFlashing] = useState<SimulatorActionId | null>(null);
@@ -116,7 +121,7 @@ export function QuickTestDrawer({ curtainEnabled, onTrigger }: QuickTestDrawerPr
                         : action.simulatedTranscript}
                     </span>
                     <span className={`font-mono text-[11px] ${isFlash ? '' : 'text-muted'}`}>
-                      {b.hint}
+                      {b.cloud && !cloudConfigured ? `${b.hint} — key not set` : b.hint}
                     </span>
                   </button>
                 );

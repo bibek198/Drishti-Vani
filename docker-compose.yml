@@ -1,0 +1,15 @@
+# One command: `docker compose up --build`, then open http://localhost:3000
+# No .env or API key is required. Camera and microphone work because localhost is a
+# secure context in browsers.
+services:
+  drishti-vani:
+    build:
+      context: .
+      args:
+        # Optional; read from the shell or a .env file if present, empty otherwise.
+        VITE_GEMINI_API_KEY: ${VITE_GEMINI_API_KEY:-}
+        VITE_GEMINI_MODEL: ${VITE_GEMINI_MODEL:-}
+    image: drishti-vani:latest
+    ports:
+      - '3000:3000'
+    restart: unless-stopped
