@@ -1,22 +1,52 @@
 @import 'tailwindcss';
 
+/* ═══════════════════════ Design tokens — "Quiet Glass" ═══════════════════════
+   Spec colours (WCAG 2.2 AAA) stay; depth comes from translucent glass surfaces,
+   1px hairlines and soft shadows instead of heavy borders. */
 @theme {
+  /* Base + legacy surfaces */
   --color-surface: #0b0f19;
   --color-surface-alt: #1e293b;
   --color-border: #334155;
+
+  /* Glass layers (over #0B0F19 these resolve to ~#13171f / ~#191d26) */
+  --color-glass: rgb(255 255 255 / 0.04);
+  --color-glass-strong: rgb(255 255 255 / 0.07);
+  --color-glass-hover: rgb(255 255 255 / 0.1);
+  --color-hairline: rgb(255 255 255 / 0.09);
+  --color-hairline-strong: rgb(255 255 255 / 0.16);
+
+  /* Content */
   --color-primary: #facc15;
+  --color-primary-soft: rgb(250 204 21 / 0.14);
   --color-text: #ffffff;
-  /* #94A3B8 is 7.5:1 on surface but only 5.7:1 on surface-alt cards; this passes AAA (≥7:1) on both. */
+  /* #94A3B8 is only 5.7:1 on cards; #B4C0D0 passes AAA (≥7:1) on every surface here. */
   --color-muted: #b4c0d0;
+
+  /* States */
   --color-emergency: #ef4444;
-  /* Readable red text on red-tinted surfaces (9.4:1). */
-  --color-emergency-soft: #fecaca;
-  /* White text on these reds is ≥4.5:1 (AAA for 20px+ bold): #EF4444 itself is only 3.76:1. */
-  --color-emergency-strong: #dc2626;
+  --color-emergency-soft: #fecaca; /* red text on red tints, 9.4:1 */
+  --color-emergency-strong: #dc2626; /* white text ≥4.5:1 (large) */
   --color-emergency-deep: #b91c1c;
+  --color-emergency-darkest: #991b1b; /* white small text 8:1 (hazard tile press flash) */
   --color-proximity: #f97316;
   --color-sentinel: #10b981;
   --color-speaking: #06b6d4;
+
+  /* Shape */
+  --radius-card: 20px;
+  --radius-tile: 14px;
+  --radius-pill: 999px;
+
+  /* Type */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui,
+    'Segoe UI', Roboto, 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Roboto Mono', monospace;
+
+  /* Elevation */
+  --shadow-glass: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  --shadow-float: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 20px 48px -16px rgb(0 0 0 / 0.75);
 }
 
 html,
@@ -29,28 +59,111 @@ body,
 
 body {
   margin: 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Noto Sans Devanagari',
-    sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: 'ss01', 'cv11';
+  letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Very low-alpha glows: depth without changing the #0B0F19 base contrast. */
+  background-image:
+    radial-gradient(1200px 600px at 15% -10%, rgb(250 204 21 / 0.06), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgb(6 182 212 / 0.05), transparent 60%);
+  background-attachment: fixed;
 }
 
-/* ───────────── Status pill micro-interactions (UI brief §4) ───────────── */
+::selection {
+  background: rgb(250 204 21 / 0.35);
+  color: #ffffff;
+}
+
+/* ═══════════════════════ Surface utilities ═══════════════════════ */
+
+/* Standard card: translucent fill, hairline, soft shadow, backdrop blur. */
+.dv-glass {
+  background-color: var(--color-glass);
+  border: 1px solid var(--color-hairline);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+}
+
+/* Floating element (status pill): stronger fill and deeper shadow. */
+.dv-float {
+  background-color: rgb(20 24 34 / 0.82);
+  border: 1px solid var(--color-hairline-strong);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+}
+
+.dv-hairline {
+  border-color: var(--color-hairline);
+}
+
+/* Consistent keyboard focus ring for every interactive element. */
+.dv-focus:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Thin, unobtrusive scrollbars for internal scroll areas (test bench). */
+.dv-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+
+/* ═══════════════════════ Motion primitives ═══════════════════════ */
 
 .dv-spinner {
   display: inline-block;
   width: 1.25rem;
   height: 1.25rem;
-  border: 3px solid rgb(250 204 21 / 0.25);
+  border: 2.5px solid rgb(250 204 21 / 0.25);
   border-top-color: var(--color-primary);
   border-radius: 9999px;
   animation: dv-spin 0.8s linear infinite;
 }
 
+/* Wispr-style waveform: <span class="dv-wave"><span/>×5</span>; colour = currentColor. */
+.dv-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 1.375rem;
+}
+.dv-wave > span {
+  width: 3px;
+  height: 100%;
+  background: currentColor;
+  border-radius: 999px;
+  transform-origin: center;
+  animation: dv-wave 1s ease-in-out infinite;
+}
+.dv-wave > span:nth-child(1) {
+  animation-delay: -0.2s;
+}
+.dv-wave > span:nth-child(2) {
+  animation-delay: -0.55s;
+}
+.dv-wave > span:nth-child(3) {
+  animation-delay: -0.1s;
+}
+.dv-wave > span:nth-child(4) {
+  animation-delay: -0.75s;
+}
+.dv-wave > span:nth-child(5) {
+  animation-delay: -0.35s;
+}
+.dv-wave.dv-wave-fast > span {
+  animation-duration: 0.6s;
+}
+
+/* Calm "alive" indicator for the silent sentinel. */
+.dv-breathe {
+  animation: dv-breathe 2.8s ease-in-out infinite;
+}
+
+/* Legacy equalizer (kept for compatibility). */
 .dv-eq {
   display: inline-flex;
   align-items: flex-end;
@@ -79,7 +192,7 @@ body {
   animation: dv-flash 0.4s steps(2, jump-none) infinite;
 }
 
-/* Whole-screen red border during emergency (4px solid #EF4444, 0.4s pulse). */
+/* Whole-screen red border during emergency (4px #EF4444, 0.4 s pulse). */
 .dv-emergency-frame {
   box-shadow: inset 0 0 0 4px var(--color-emergency);
   animation: dv-frame 0.4s ease-in-out infinite alternate;
@@ -88,6 +201,28 @@ body {
 @keyframes dv-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+@keyframes dv-wave {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@keyframes dv-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgb(16 185 129 / 0.45);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(0.92);
+    box-shadow: 0 0 0 6px rgb(16 185 129 / 0);
   }
 }
 @keyframes dv-eq {
@@ -118,10 +253,15 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .dv-spinner,
+  .dv-wave > span,
+  .dv-breathe,
   .dv-eq > span,
   .animate-dv-flash,
   .dv-emergency-frame {
     animation: none;
+  }
+  .dv-wave > span {
+    transform: scaleY(0.6);
   }
   .dv-emergency-frame {
     box-shadow: inset 0 0 0 4px var(--color-emergency);

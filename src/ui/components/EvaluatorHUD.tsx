@@ -53,9 +53,9 @@ export function EvaluatorHUD(props: EvaluatorHUDProps) {
       isEmergencyAlertActive,
       hazardTrackId,
     });
-    // Typography scales with the on-screen canvas width (640 CSS px ≈ 1×), within legible bounds.
+    // Typography scales with the on-screen canvas width (600 CSS px ≈ 1×), within legible bounds.
     const cssWidth = size.width / size.dpr;
-    const sizeFactor = Math.min(1.2, Math.max(0.7, cssWidth / 560));
+    const sizeFactor = Math.min(1.25, Math.max(0.8, cssWidth / 600));
     renderHud(ctx, hud, decay, Date.now(), telemetry, size.dpr * sizeFactor);
   }, [size, active, decay, isCurtainActive, isEmergencyAlertActive, hazardTrackId, telemetry]);
 

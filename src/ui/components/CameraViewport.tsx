@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CameraIcon, ShieldLockIcon } from './icons';
 
 interface CameraViewportProps {
   videoRef: React.RefObject<HTMLVideoElement>;
@@ -7,17 +8,6 @@ interface CameraViewportProps {
   emergency: boolean;
   /** Overlay layer (Evaluator HUD canvas). */
   children?: ReactNode;
-}
-
-function ShieldIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="text-primary size-16" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M12 2 4 5v6c0 5.25 3.4 10.15 8 11 4.6-.85 8-5.75 8-11V5l-8-3Zm0 6a2.5 2.5 0 0 1 2.5 2.5V12h.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h.5v-1.5A2.5 2.5 0 0 1 12 8Zm0 1.5a1 1 0 0 0-1 1V12h2v-1.5a1 1 0 0 0-1-1Z"
-      />
-    </svg>
-  );
 }
 
 /**
@@ -73,17 +63,20 @@ export function CameraViewport({
   return (
     <section
       aria-label="Camera Evaluator Viewport"
-      className="flex min-h-[34dvh] flex-1 shrink-0 basis-0 px-3 pt-3"
+      className="flex min-h-0 min-w-0 flex-1 basis-0 px-3 pt-3 lg:px-0 lg:pt-0"
     >
-      <div ref={areaRef} className="flex min-h-0 flex-1 items-center justify-center">
+      <div
+        ref={areaRef}
+        className="flex min-h-0 min-w-0 flex-1 items-center justify-center lg:items-start"
+      >
         <div
           style={
             stage
               ? { width: stage.width, height: stage.height }
               : { width: '100%', aspectRatio: '4 / 3' }
           }
-          className={`relative overflow-hidden rounded-xl border-2 bg-black ${
-            emergency ? 'border-emergency' : 'border-border'
+          className={`shadow-glass relative isolate overflow-hidden rounded-[24px] border bg-black transition-[box-shadow,border-color] duration-200 ${
+            emergency ? 'border-emergency ring-emergency ring-2' : 'border-hairline-strong'
           }`}
         >
           <video
@@ -95,21 +88,38 @@ export function CameraViewport({
             className={`absolute inset-0 size-full object-fill ${curtainEnabled ? 'invisible' : ''}`}
           />
           {!curtainEnabled && children}
+          {/* Inner hairline + soft vignette: gives the glass-panel depth without touching HUD alignment. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06),inset_0_0_48px_rgb(0_0_0/0.45)]"
+          />
           {!cameraActive && !curtainEnabled && (
-            <div className="text-muted absolute inset-0 flex items-center justify-center text-base font-bold">
-              Starting camera…
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-4 text-center">
+              <div className="dv-glass relative flex size-16 items-center justify-center rounded-full">
+                <CameraIcon size={28} className="text-text" />
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className="dv-spinner size-4! border-2!" aria-hidden="true" />
+                <p className="text-muted text-base font-medium">Starting camera…</p>
+              </div>
             </div>
           )}
           {curtainEnabled && (
             <div
               data-testid="privacy-curtain"
-              className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black p-4 text-center"
+              className="absolute inset-0 flex items-center justify-center bg-black p-4"
             >
-              <ShieldIcon />
-              <p className="text-primary text-xl font-extrabold">CAMERA PRIVACY CURTAIN ACTIVE</p>
-              <p className="text-text text-base font-bold">
-                Camera blanked for privacy. Say “Parda hatao” to resume.
-              </p>
+              <div className="dv-glass rounded-card flex max-w-md flex-col items-center gap-4 px-6 py-7 text-center sm:px-8">
+                <div className="bg-primary-soft text-primary flex size-14 items-center justify-center rounded-full ring-1 ring-[rgb(250_204_21/0.25)]">
+                  <ShieldLockIcon size={28} />
+                </div>
+                <p className="text-primary text-xl font-semibold tracking-tight">
+                  Camera privacy curtain active
+                </p>
+                <p className="text-text text-base leading-relaxed">
+                  Camera blanked for privacy. Say “Parda hatao” to resume.
+                </p>
+              </div>
             </div>
           )}
         </div>

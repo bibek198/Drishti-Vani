@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactElement } from 'react';
 import type { LanguageTag, SimulatorActionId, SimulatorTriggerAction } from '../../contracts';
 import { buildSimulatorAction, SIMULATOR_BUTTONS } from '../simulator/presets';
+import type { SimulatorButton } from '../simulator/presets';
+import {
+  AlertIcon,
+  BanknoteIcon,
+  ChevronDownIcon,
+  EyeIcon,
+  PathIcon,
+  PillIcon,
+  SearchIcon,
+  ShieldIcon,
+} from './icons';
+import type { IconProps } from './icons';
 
 interface QuickTestDrawerProps {
   curtainEnabled: boolean;
@@ -15,6 +28,24 @@ const LANGUAGES: ReadonlyArray<{ tag: LanguageTag; label: string }> = [
 ];
 
 const FLASH_MS = 150;
+
+const TILE_ICON: Record<SimulatorActionId, (p: IconProps) => ReactElement> = {
+  TRIGGER_FIND_BOTTLE: SearchIcon,
+  TRIGGER_CLEARANCE_CHECK: PathIcon,
+  TRIGGER_SCENE_SUMMARY: EyeIcon,
+  TRIGGER_CURRENCY_CHECK: BanknoteIcon,
+  TRIGGER_MEDICINE_OCR: PillIcon,
+  TRIGGER_PRIVACY_TOGGLE: ShieldIcon,
+  TRIGGER_EMERGENCY_SIM: AlertIcon,
+};
+
+/** Tint of the small icon square (decorative; icon colours are non-text). */
+function iconTint(b: SimulatorButton): string {
+  if (b.tone === 'danger') return 'bg-emergency/20 text-emergency-soft';
+  if (b.actionId === 'TRIGGER_PRIVACY_TOGGLE') return 'bg-sentinel/15 text-sentinel';
+  if (b.cloud) return 'bg-speaking/15 text-speaking';
+  return 'bg-primary-soft text-primary';
+}
 
 /**
  * Evaluator test bench (UI brief §6): fires the exact same pipelines as speech, for noisy
@@ -49,9 +80,9 @@ export function QuickTestDrawer({
   return (
     <section
       aria-label="Evaluator Quick-Test Controls"
-      className="flex min-h-0 shrink flex-col overflow-y-auto px-3 pt-3"
+      className="flex min-h-0 shrink flex-col px-3 pt-3 lg:px-0 lg:pt-0"
     >
-      <div className="bg-surface-alt/60 border-border rounded-xl border">
+      <div className="dv-glass rounded-card flex min-h-0 flex-col overflow-hidden">
         <button
           type="button"
           aria-expanded={open}
@@ -59,49 +90,90 @@ export function QuickTestDrawer({
           onClick={() => {
             setOpen((v) => !v);
           }}
-          className="text-muted hover:text-text flex min-h-12 w-full items-center justify-between px-3 font-mono text-xs font-bold tracking-wider uppercase"
+          className="dv-focus hover:bg-glass flex min-h-14 w-full shrink-0 items-center justify-between gap-3 rounded-card px-4 py-3 text-left transition-colors"
         >
-          <span>Simulator controls (evaluator test bench)</span>
-          <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+          <span className="min-w-0">
+            <span className="text-text block text-[15px] leading-tight font-semibold">
+              Test bench
+            </span>
+            <span className="text-muted mt-0.5 block text-[13px] leading-tight">
+              Simulate queries without speaking
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className="bg-glass-strong border-hairline text-muted flex size-8 shrink-0 items-center justify-center rounded-full border"
+          >
+            <ChevronDownIcon
+              size={16}
+              className={`transition-transform duration-200 motion-reduce:transition-none ${
+                open ? '' : '-rotate-90'
+              }`}
+            />
+          </span>
         </button>
 
         {open && (
-          <div id="quick-test-grid" className="px-3 pb-3">
+          <div id="quick-test-grid" className="dv-scroll min-h-0 overflow-y-auto px-4 pb-4">
             <div
               role="radiogroup"
               aria-label="Simulated query language"
-              className="mb-2 flex gap-2"
+              className="bg-glass border-hairline mb-3 flex gap-1 rounded-[12px] border p-1"
             >
-              {LANGUAGES.map(({ tag, label }) => (
-                <button
-                  key={tag}
-                  type="button"
-                  role="radio"
-                  aria-checked={language === tag}
-                  onClick={() => {
-                    setLanguage(tag);
-                  }}
-                  className={`min-h-12 flex-1 rounded-lg border px-2 font-mono text-xs font-bold ${
-                    language === tag
-                      ? 'bg-primary text-surface border-primary'
-                      : 'bg-surface text-text border-border'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+              {LANGUAGES.map(({ tag, label }) => {
+                const active = language === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setLanguage(tag);
+                    }}
+                    className={`dv-focus min-h-12 flex-1 rounded-[9px] px-2 text-[12px] font-semibold tracking-[0.08em] transition-colors duration-150 ${
+                      active
+                        ? 'bg-glass-hover text-text border-hairline-strong border shadow-[0_1px_2px_rgb(0_0_0/0.4),0_1px_0_rgb(255_255_255/0.06)_inset]'
+                        : 'text-muted hover:text-text border border-transparent'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
+
             <div className="grid grid-cols-2 gap-2">
               {SIMULATOR_BUTTONS.map((b) => {
                 const action = buildSimulatorAction(b.actionId, language, curtainEnabled);
                 const isFlash = flashing === b.actionId;
                 const danger = b.tone === 'danger';
+                const Icon = TILE_ICON[b.actionId];
                 const base = danger
-                  ? 'bg-emergency/20 border-emergency text-emergency-soft'
-                  : 'bg-surface-alt border-primary text-text';
+                  ? 'bg-emergency/15 border-emergency/40 hover:bg-emergency/25'
+                  : 'bg-glass border-hairline hover:bg-glass-hover hover:border-hairline-strong';
                 const flash = danger
-                  ? 'bg-emergency-deep border-emergency text-text'
-                  : 'bg-primary border-primary text-surface';
+                  ? 'bg-emergency-darkest border-emergency'
+                  : 'bg-primary border-primary';
+                const titleColour = isFlash
+                  ? danger
+                    ? 'text-text'
+                    : 'text-surface'
+                  : danger
+                    ? 'text-emergency-soft'
+                    : 'text-text';
+                const hintColour = isFlash
+                  ? danger
+                    ? 'text-text'
+                    : 'text-surface'
+                  : danger
+                    ? 'text-emergency-soft'
+                    : 'text-muted';
+                const tint = isFlash
+                  ? danger
+                    ? 'bg-black/20 text-text'
+                    : 'bg-black/10 text-surface'
+                  : iconTint(b);
                 return (
                   <button
                     key={b.actionId}
@@ -110,18 +182,27 @@ export function QuickTestDrawer({
                     onClick={() => {
                       fire(b.actionId);
                     }}
-                    className={`sim-btn flex min-h-12 flex-col items-start justify-center rounded-lg border-[1.5px] px-3 py-2 text-left transition-colors duration-75 ${
+                    className={`sim-btn dv-focus rounded-tile flex min-h-14 items-center gap-3 border px-3 py-2.5 text-left transition-colors duration-75 ${
                       b.wide ? 'col-span-2' : ''
                     } ${isFlash ? flash : base}`}
                   >
-                    <span className="text-sm leading-tight font-bold">
-                      <span aria-hidden="true">{b.icon} </span>
-                      {b.actionId === 'TRIGGER_EMERGENCY_SIM'
-                        ? 'SIMULATE HAZARD!'
-                        : action.simulatedTranscript}
+                    <span
+                      aria-hidden="true"
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-[9px] ${tint}`}
+                    >
+                      <Icon size={17} />
                     </span>
-                    <span className={`font-mono text-[11px] ${isFlash ? '' : 'text-muted'}`}>
-                      {b.cloud && !cloudConfigured ? `${b.hint} — key not set` : b.hint}
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span
+                        className={`text-[15px] leading-tight font-semibold break-words ${titleColour}`}
+                      >
+                        {b.actionId === 'TRIGGER_EMERGENCY_SIM'
+                          ? 'Simulate hazard'
+                          : action.simulatedTranscript}
+                      </span>
+                      <span className={`text-[12px] leading-snug ${hintColour}`}>
+                        {b.cloud && !cloudConfigured ? `${b.hint} — key not set` : b.hint}
+                      </span>
                     </span>
                   </button>
                 );
