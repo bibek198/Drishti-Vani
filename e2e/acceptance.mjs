@@ -298,10 +298,10 @@ const browser = await puppeteer.launch({
   ],
 });
 const page = await browser.newPage();
-// Desktop layout (the phone layout keeps the test bench in a bottom sheet); dark theme
-// explicitly, because headless Chrome defaults to prefers-color-scheme: light.
+// Desktop layout (the phone layout keeps the test bench in a bottom sheet). The UI has a
+// single light theme; colour-scheme emulation is pinned so runs are deterministic.
 await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
-await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
 await page.setRequestInterception(true);
 page.on('request', (req) => {
   if (req.url().endsWith('/__e2e/fixture.jpg')) {
@@ -386,11 +386,12 @@ try {
   // ── AC7: HUD dividers at 0.35W / 0.65W ──
   const hud = await page.$eval('#hud-canvas', (c) => {
     const ctx = c.getContext('2d');
+    // Dashed zone dividers are drawn in white on the dark camera screen.
     const yellowRun = (x) => {
       const col = ctx.getImageData(Math.round(x), 0, 1, c.height).data;
       let n = 0;
       for (let i = 0; i < col.length; i += 4)
-        if (col[i] > 200 && col[i + 1] > 160 && col[i + 2] < 90 && col[i + 3] > 100) n++;
+        if (col[i] > 200 && col[i + 1] > 200 && col[i + 2] > 200 && col[i + 3] > 100) n++;
       return n / c.height;
     };
     return {
@@ -403,7 +404,7 @@ try {
     'AC7',
     'HUD dashed dividers at 35% / 65%',
     hud.left > 0.3 && hud.right > 0.3 && hud.left < 0.95,
-    `yellow coverage left=${(hud.left * 100).toFixed(0)}% right=${(hud.right * 100).toFixed(0)}% (dashed)`,
+    `divider coverage left=${(hud.left * 100).toFixed(0)}% right=${(hud.right * 100).toFixed(0)}% (dashed)`,
   );
   await page.screenshot({ path: join(ARTIFACTS, '1-idle-hud.png') });
 
@@ -669,10 +670,14 @@ try {
   await page.evaluate(() => window.__hear('Parda hatao', 0.9));
   await waitState('STATE_SILENT_IDLE', 5000);
   const axeIdle = await runAxe();
-  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+  await page.evaluate(() => {
+    document.documentElement.setAttribute('data-contrast', 'high');
+  });
   await sleep(300);
-  const axeLight = (await runAxe()).map((v) => `[light] ${v}`);
-  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  const axeLight = (await runAxe()).map((v) => `[high-contrast] ${v}`);
+  await page.evaluate(() => {
+    document.documentElement.removeAttribute('data-contrast');
+  });
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
   await sleep(500);
   await page.screenshot({ path: join(ARTIFACTS, '4-phone.png') });
@@ -688,7 +693,7 @@ try {
     axeAll.length === 0,
     axeAll.length
       ? axeAll.join('; ')
-      : '0 violations (idle, emergency, curtain, light theme, 390px phone)',
+      : '0 violations (idle, emergency, curtain, high contrast, 390px phone)',
   );
 
   step('memory soak');

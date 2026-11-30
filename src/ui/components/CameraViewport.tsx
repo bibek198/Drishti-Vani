@@ -9,7 +9,6 @@ import {
 import type { SpatialSector } from '../../contracts';
 import type { InitErrorCode } from '../state/appState';
 import type { ZoneActivity } from '../types';
-import { CameraIcon, ShieldLockIcon } from './icons';
 
 interface CameraViewportProps {
   videoRef: RefObject<HTMLVideoElement>;
@@ -22,50 +21,98 @@ interface CameraViewportProps {
   initializing: boolean;
   onRetryCamera: () => void;
   zones: ZoneActivity;
+  /** Detection loop rate, shown in the bottom-left FPS pill. */
+  fps?: number;
+  /** Last frame's processing time, shown in the bottom-left MS pill. */
+  frameMs?: number;
 }
 
-const ERROR_COPY: Readonly<Record<InitErrorCode, { title: string; help: string }>> = {
-  PERMISSION_DENIED: {
-    title: 'Camera blocked',
-    help: 'Allow camera access for this site in the browser, then retry.',
-  },
-  NO_CAMERA: {
-    title: 'No camera found',
-    help: 'Connect a camera and retry. Voice and the test bench still work.',
-  },
-  INSECURE_CONTEXT: {
-    title: 'Camera needs HTTPS',
-    help: 'Open the HTTPS link or localhost to use the camera.',
-  },
-  MODEL_LOAD_FAILED: {
-    title: 'Vision model didn’t load',
-    help: 'Check the connection (needed on first load), then retry.',
-  },
-  UNKNOWN: {
-    title: 'Camera problem',
-    help: 'Something went wrong starting the camera. Try again.',
-  },
+const ERROR_REASON: Readonly<Record<InitErrorCode, string>> = {
+  PERMISSION_DENIED: 'CAMERA PERMISSION DENIED',
+  NO_CAMERA: 'NO CAMERA FOUND',
+  INSECURE_CONTEXT: 'NEEDS HTTPS OR LOCALHOST',
+  MODEL_LOAD_FAILED: 'VISION MODEL DID NOT LOAD',
+  UNKNOWN: 'CAMERA ERROR',
 };
 
 /** Zone columns, matching the 35% / 65% HUD dividers. */
-const ZONE_COLUMNS: ReadonlyArray<[SpatialSector, string]> = [
-  ['LEFT', 'left-0 w-[35%]'],
-  ['CENTER', 'left-[35%] w-[30%]'],
-  ['RIGHT', 'left-[65%] w-[35%]'],
+const ZONES: ReadonlyArray<{
+  sector: SpatialSector;
+  short: string;
+  label: string;
+  width: string;
+}> = [
+  { sector: 'LEFT', short: 'L', label: 'L · 0–35%', width: 'w-[35%]' },
+  { sector: 'CENTER', short: 'C', label: 'C · 35–65%', width: 'w-[30%]' },
+  { sector: 'RIGHT', short: 'R', label: 'R · 65–100%', width: 'w-[35%]' },
 ];
 
-const CORNERS = [
-  'top-3 left-3 border-t-2 border-l-2 rounded-tl-md',
-  'top-3 right-3 border-t-2 border-r-2 rounded-tr-md',
-  'bottom-3 right-3 border-b-2 border-r-2 rounded-br-md',
-  'bottom-3 left-3 border-b-2 border-l-2 rounded-bl-md',
-] as const;
+/**
+ * Glass pill from the design. A faint dark base under the design's 6% white keeps the
+ * #EDEDED text legible when the pill sits on a bright camera image (identical on the dark screen).
+ */
+const PILL =
+  'rounded-full border border-[rgba(255,255,255,.16)] bg-[linear-gradient(rgba(255,255,255,.06),rgba(255,255,255,.06)),linear-gradient(rgba(14,14,14,.5),rgba(14,14,14,.5))] px-[11px] py-[6px] font-mono text-[11px] leading-[1.3] tracking-[1.5px] text-screen-text backdrop-blur-[8px]';
+
+const MONO_SUB = 'font-mono text-[11px] tracking-[1.5px] text-screen-muted';
+const DOT_TITLE = 'font-dot font-black tracking-[2px] text-screen-text';
+
+/** Floating dark disc + soft ground shadow used by every centred screen state. */
+function FloatingDisc({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <div className="dv-disc-dk dv-float flex size-24 items-center justify-center rounded-full">
+        {children}
+      </div>
+      <div
+        aria-hidden="true"
+        className="dv-shadow -mt-1 h-2.5 w-16 rounded-[50%] bg-[radial-gradient(rgba(0,0,0,.9),transparent_70%)]"
+      />
+    </>
+  );
+}
+
+function CameraGlyph() {
+  return (
+    <svg
+      width="36"
+      height="36"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="#EDEDED"
+      strokeWidth="1.4"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}
+
+function ShieldGlyph() {
+  return (
+    <svg
+      width="36"
+      height="36"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="#EDEDED"
+      strokeWidth="1.4"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </svg>
+  );
+}
 
 /**
- * Live rear-camera feed with zone tints, HUD overlay and the Parda privacy curtain.
- * The stage takes the camera's intrinsic aspect ratio and is letterboxed into the frame,
- * so the video (object-fill) is never cropped or stretched and HUD boxes, normalized to the
- * full frame, land exactly on their objects, including 3:4 portrait phone streams.
+ * Live rear-camera feed on the design's dark dot screen, with zone columns, HUD overlay and the
+ * Parda privacy curtain. The stage takes the camera's intrinsic aspect ratio and is letterboxed
+ * into the screen, so the video (object-fill) is never cropped or stretched and HUD boxes,
+ * normalized to the full frame, land exactly on their objects, including 3:4 portrait streams.
  */
 export function CameraViewport({
   videoRef,
@@ -77,6 +124,8 @@ export function CameraViewport({
   initializing,
   onRetryCamera,
   zones,
+  fps,
+  frameMs,
 }: CameraViewportProps) {
   const areaRef = useRef<HTMLDivElement>(null);
   const [aspect, setAspect] = useState(4 / 3);
@@ -116,23 +165,34 @@ export function CameraViewport({
     };
   }, [aspect]);
 
-  const error = initError ? ERROR_COPY[initError] : null;
-  const showLoading = !error && initializing;
-  const showStarting = !error && !initializing && !cameraActive;
+  const errorReason = initError ? ERROR_REASON[initError] : null;
+  const showStarting = !errorReason && (initializing || !cameraActive);
   const areaStyle = { '--dv-cam-aspect': String(aspect) } as CSSProperties;
 
+  const camState = errorReason
+    ? 'NO SIGNAL'
+    : curtainEnabled
+      ? 'CURTAINED'
+      : showStarting
+        ? 'STARTING'
+        : 'LIVE';
+  const camDot = camState === 'LIVE' || camState === 'NO SIGNAL' ? 'bg-red' : 'bg-screen-muted';
+  const camBlink = camState === 'LIVE' || camState === 'STARTING';
+
+  const fpsText = `${(fps ?? 0).toFixed(1).padStart(4, '0')} FPS`;
+  const msText = `${Math.round(frameMs ?? 0)} MS`;
+
   return (
-    <section
-      aria-label="Camera view"
-      className={`dv-card relative isolate overflow-hidden rounded-xl transition-shadow duration-200 ${
-        emergency ? 'ring-[3px] ring-[#ef4444]' : ''
-      }`}
-    >
-      {/* Frame: ~4:3 on phones; camera aspect on desktop, capped to the viewport height. */}
+    <section aria-label="Camera view" className="dv-card relative rounded-[34px] p-[10px]">
+      {/* Screen: ~4:3 on phones; camera aspect on desktop, capped to the viewport height. */}
       <div
         ref={areaRef}
         style={areaStyle}
-        className="relative flex aspect-[4/3] w-full items-center justify-center bg-black lg:aspect-[var(--dv-cam-aspect)] lg:max-h-[calc(100dvh-220px)]"
+        className={`dv-screen dv-t relative isolate flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[26px] text-screen-text lg:aspect-[var(--dv-cam-aspect)] lg:max-h-[calc(100dvh-220px)] ${
+          emergency
+            ? 'shadow-[0_0_0_2px_#D71921,0_0_60px_rgba(215,25,33,.45)]'
+            : 'shadow-[inset_0_2px_10px_rgba(0,0,0,.6)]'
+        }`}
       >
         <div
           style={
@@ -149,111 +209,127 @@ export function CameraViewport({
             className={`absolute inset-0 size-full object-fill ${curtainEnabled ? 'invisible' : ''}`}
           />
 
-          {/* Zone tints: above the video, below the HUD canvas. */}
+          {/* Zones: above the video, below the HUD canvas. */}
           {!curtainEnabled && (
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              {ZONE_COLUMNS.map(([sector, position]) => (
-                <div key={sector} className={`absolute inset-y-0 ${position}`}>
-                  <div className="absolute inset-0 bg-linear-to-b from-white/[0.04] via-transparent to-white/[0.03]" />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex">
+              {ZONES.map(({ sector, short, label, width }, i) => {
+                const hazard = emergency && sector === 'CENTER';
+                const lit = zones[sector];
+                const zoneBg = hazard
+                  ? 'bg-[rgba(215,25,33,.28)]'
+                  : lit
+                    ? 'bg-[rgba(255,255,255,.08)]'
+                    : 'bg-transparent';
+                const chip = hazard
+                  ? 'border-red bg-red-strong text-white'
+                  : lit
+                    ? 'border-screen-text bg-screen-text text-ink'
+                    : 'border-[rgba(255,255,255,.16)] bg-[linear-gradient(rgba(255,255,255,.06),rgba(255,255,255,.06)),linear-gradient(rgba(14,14,14,.5),rgba(14,14,14,.5))] text-screen-text';
+                return (
                   <div
-                    className={`absolute inset-0 bg-linear-to-b from-[rgb(250_204_21/0.14)] via-[rgb(250_204_21/0.08)] to-[rgb(250_204_21/0.12)] shadow-[inset_0_0_40px_rgb(250_204_21/0.22)] transition-opacity duration-200 ${
-                      zones[sector] ? 'opacity-100' : 'opacity-0'
+                    key={sector}
+                    className={`dv-t relative box-border h-full ${width} ${zoneBg} ${
+                      i < 2 ? 'border-r-[1.5px] border-dashed border-r-[rgba(255,255,255,.22)]' : ''
                     }`}
-                  />
-                </div>
-              ))}
+                  >
+                    <div
+                      className={`dv-t absolute top-4 left-2.5 rounded-full border px-[11px] py-[6px] font-mono text-[11px] leading-[1.3] tracking-[1.5px] whitespace-nowrap backdrop-blur-[8px] sm:left-3.5 ${chip}`}
+                    >
+                      <span className="sm:hidden">{short}</span>
+                      <span className="hidden sm:inline">{label}</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
 
           {!curtainEnabled && children}
-
-          {/* Decorative HUD corner brackets. */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-            {CORNERS.map((pos) => (
-              <span key={pos} className={`absolute size-6 border-accent ${pos}`} />
-            ))}
-          </div>
         </div>
 
-        {showLoading && (
-          <div className="absolute inset-0 flex items-center justify-center p-4">
-            <div aria-hidden="true" className="dv-skeleton absolute inset-0" />
-            <div
-              role="status"
-              className="dv-raised relative flex max-w-sm flex-col items-center gap-3 rounded-lg px-6 py-5 text-center"
-            >
-              <span className="dv-spinner size-7! border-[3px]!" aria-hidden="true" />
-              <p className="text-fg text-lg font-semibold tracking-tight">
-                Initializing sensors &amp; models
-              </p>
-              <p className="text-fg-secondary text-base">Loading the on-device vision model</p>
-            </div>
-          </div>
-        )}
+        {/* Inset screen shadow drawn above the video. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_2px_10px_rgba(0,0,0,.6)]"
+        />
+
+        {/* Bottom corner brackets. */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-3.5">
+          <div className="absolute bottom-0 left-0 size-[22px] rounded-bl-[10px] border-b-[1.5px] border-l-[1.5px] border-[rgba(255,255,255,.45)]" />
+          <div className="absolute right-0 bottom-0 size-[22px] rounded-br-[10px] border-r-[1.5px] border-b-[1.5px] border-[rgba(255,255,255,.45)]" />
+        </div>
 
         {showStarting && (
-          <div className="absolute inset-0 flex items-center justify-center p-4">
-            <div role="status" className="dv-raised flex items-center gap-3 rounded-pill px-5 py-3">
-              <span className="dv-spinner" aria-hidden="true" />
-              <p className="text-fg text-base font-medium">Starting camera…</p>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 p-4 text-center">
+            <div aria-hidden="true" className="dv-skeleton absolute inset-0" />
+            <div role="status" className="relative flex flex-col items-center gap-3.5">
+              <FloatingDisc>
+                <span
+                  aria-hidden="true"
+                  className="dv-spinner size-8! border-[3px]! border-[rgba(237,237,237,.2)]! border-t-screen-text!"
+                />
+              </FloatingDisc>
+              <p className={`${DOT_TITLE} text-[26px] leading-none`}>
+                {initializing ? 'STARTING SENSORS' : 'STARTING CAMERA'}
+              </p>
+              <p className={MONO_SUB}>
+                {initializing ? 'LOADING ON-DEVICE MODEL' : 'WAITING FOR THE CAMERA STREAM'}
+              </p>
             </div>
           </div>
         )}
 
-        {error && (
-          <div className="bg-surface-1 absolute inset-0 flex items-center justify-center p-4">
-            <div className="dv-raised flex max-w-sm flex-col items-center gap-3 rounded-lg px-6 py-6 text-center">
-              <div className="bg-accent-soft text-accent-text flex size-14 items-center justify-center rounded-full">
-                <CameraIcon size={28} />
-              </div>
-              <p className="text-fg text-xl font-semibold tracking-tight">{error.title}</p>
-              <p className="text-fg-secondary text-base">{error.help}</p>
-              <button
-                type="button"
-                onClick={onRetryCamera}
-                className="dv-focus bg-accent text-on-accent mt-1 inline-flex min-h-12 items-center justify-center gap-2 rounded-pill px-6 text-base font-semibold transition-[filter] duration-150 hover:brightness-95 active:brightness-90"
-              >
-                <CameraIcon size={20} />
-                Retry camera
-              </button>
-            </div>
+        {errorReason && (
+          <div className="dv-screen absolute inset-0 flex flex-col items-center justify-center gap-3.5 p-4 text-center">
+            <FloatingDisc>
+              <CameraGlyph />
+            </FloatingDisc>
+            <p className={`${DOT_TITLE} text-[26px] leading-none`}>CAMERA OFFLINE</p>
+            <p className={MONO_SUB}>{errorReason}</p>
+            <button
+              type="button"
+              onClick={onRetryCamera}
+              className="dv-disc dv-t mt-1 inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full border-0 px-6 font-mono text-[12px] tracking-[1.5px] text-ink hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-screen-text active:translate-y-0"
+            >
+              RETRY
+            </button>
           </div>
         )}
 
-        {/* Parda curtain: two opaque panels slide in from the sides (320ms; reduced-motion
-            handled globally). Stays mounted so it can also slide out. */}
+        {/* Parda curtain: fades in/out (320ms; reduced motion handled globally). Stays mounted
+            so it can also fade out. */}
         <div
           data-testid={curtainEnabled ? 'privacy-curtain' : undefined}
           aria-hidden={!curtainEnabled}
-          className={`absolute inset-0 z-10 overflow-hidden ${
-            curtainEnabled ? '' : 'pointer-events-none'
+          className={`dv-stripes absolute inset-0 z-10 flex flex-col items-center justify-center gap-3.5 p-4 text-center transition-[opacity,visibility] duration-[320ms] ease-dv ${
+            curtainEnabled ? 'visible opacity-100' : 'pointer-events-none invisible opacity-0'
           }`}
         >
-          <div
-            className={`bg-surface-0 absolute inset-y-0 left-0 w-[calc(50%+1px)] transition-transform duration-[320ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
-              curtainEnabled ? 'translate-x-0' : '-translate-x-full'
-            }`}
+          <FloatingDisc>
+            <ShieldGlyph />
+          </FloatingDisc>
+          <p className={`${DOT_TITLE} text-[30px] leading-none`}>PARDA ON</p>
+          <p className={MONO_SUB}>CAMERA CURTAINED · NOTHING IS SEEN</p>
+        </div>
+
+        {/* Telemetry pills, bottom-left. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-4 left-11 z-20 flex gap-2"
+        >
+          <span className={PILL}>{fpsText}</span>
+          <span className={`${PILL} hidden sm:inline`}>{msText}</span>
+        </div>
+
+        {/* Camera state pill, bottom-right. */}
+        <div
+          className={`${PILL} pointer-events-none absolute right-11 bottom-4 z-20 flex items-center gap-2`}
+        >
+          <span
+            aria-hidden="true"
+            className={`size-[7px] rounded-full ${camDot} ${camBlink ? 'dv-blink' : ''}`}
           />
-          <div
-            className={`bg-surface-0 absolute inset-y-0 right-0 w-[calc(50%+1px)] transition-transform duration-[320ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
-              curtainEnabled ? 'translate-x-0' : 'translate-x-full'
-            }`}
-          />
-          <div
-            className={`absolute inset-0 flex items-center justify-center p-4 transition-[opacity,visibility] duration-[320ms] ${
-              curtainEnabled ? 'visible opacity-100' : 'invisible opacity-0'
-            }`}
-          >
-            <div className="dv-raised flex max-w-md flex-col items-center gap-3 rounded-lg px-6 py-7 text-center sm:px-8">
-              <div className="bg-accent-soft text-accent-text flex size-16 items-center justify-center rounded-full">
-                <ShieldLockIcon size={32} />
-              </div>
-              <p className="text-fg text-2xl font-bold tracking-tight">Camera hidden</p>
-              <p className="text-fg-secondary text-base leading-relaxed">
-                Parda is on. Nothing is seen or recorded. Say “Parda hatao” to resume.
-              </p>
-            </div>
-          </div>
+          {camState}
         </div>
       </div>
 

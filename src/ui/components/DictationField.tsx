@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { SpeechMode } from '../../engine/runtime';
-import { KeyboardIcon, MicIcon } from './icons';
 
 export interface DictationFieldProps {
   inputRef: React.RefObject<HTMLInputElement>;
@@ -10,9 +9,10 @@ export interface DictationFieldProps {
 }
 
 /**
- * The visible Wispr Flow target. Wispr Flow (desktop dictation) types into this field; the
- * engine bridge listens to input/Enter on it and clears it on commit — no submit logic here.
- * Doubles as a typing fallback on phones.
+ * The visible Wispr Flow target (design: the recessed input pill at the foot of the transcript
+ * card). Wispr Flow (desktop dictation) types into this field; the engine bridge listens to
+ * input/Enter on it and clears it on commit — no submit logic here. The send disc just replays
+ * an Enter keydown so the bridge commits. Doubles as a typing fallback on phones.
  */
 export function DictationField({ inputRef, speechEngine, interim }: DictationFieldProps) {
   const [focused, setFocused] = useState(false);
@@ -20,30 +20,15 @@ export function DictationField({ inputRef, speechEngine, interim }: DictationFie
   const typing = focused && interim.trim() !== '';
 
   return (
-    <div className="dv-card flex flex-col gap-2.5 rounded-xl p-4 lg:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor="wispr-dictation-input" className="text-fg text-[16px] font-semibold">
-          Ask Drishti-Vani
+    <div className="flex flex-col gap-2">
+      <div className="dv-recess has-[input:focus-visible]:outline-ink flex items-center gap-[10px] rounded-full py-[5px] pr-[5px] pl-5 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-[3px] has-[input:focus-visible]:outline-solid">
+        <label
+          htmlFor="wispr-dictation-input"
+          className="text-ink-2 flex-none font-mono text-[14px]"
+        >
+          <span aria-hidden="true">›</span>
+          <span className="sr-only">Ask Drishti-Vani</span>
         </label>
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-[14px] font-semibold ${
-            wispr
-              ? 'bg-accent-soft text-accent-text border-accent-border'
-              : 'bg-surface-2 text-fg-secondary border-line'
-          }`}
-        >
-          {wispr ? <MicIcon size={14} /> : <KeyboardIcon size={14} />}
-          {wispr ? 'Powered by Wispr Flow dictation' : 'Typing also works'}
-        </span>
-      </div>
-
-      <div className="relative">
-        <span
-          aria-hidden="true"
-          className="text-fg-secondary pointer-events-none absolute top-1/2 left-4 -translate-y-1/2"
-        >
-          {wispr ? <MicIcon size={22} /> : <KeyboardIcon size={22} />}
-        </span>
         <input
           ref={inputRef}
           id="wispr-dictation-input"
@@ -54,31 +39,53 @@ export function DictationField({ inputRef, speechEngine, interim }: DictationFie
           spellCheck={false}
           enterKeyHint="send"
           aria-describedby="wispr-dictation-hint"
-          placeholder="Hold Fn and speak with Wispr Flow — or type a question"
+          placeholder="Dictate with Wispr or type, then Enter"
           onFocus={() => {
             setFocused(true);
           }}
           onBlur={() => {
             setFocused(false);
           }}
-          className="bg-surface-2 border-line-strong text-fg placeholder:text-fg-secondary focus:border-accent-border min-h-14 w-full rounded-lg border py-3 pr-4 pl-12 text-[18px] transition-colors duration-150"
+          className="text-ink placeholder:text-ink-2 min-h-10 min-w-0 flex-1 border-0 bg-transparent font-mono text-[13px] outline-none focus-visible:outline-none"
         />
+        <button
+          type="button"
+          aria-label="Send query"
+          onClick={() => {
+            inputRef.current?.dispatchEvent(
+              new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+            );
+          }}
+          className="dv-disc-dk dv-t text-screen-text flex size-11 flex-none cursor-pointer items-center justify-center rounded-full border-0"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </button>
       </div>
 
-      <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
-        <p id="wispr-dictation-hint" className="text-fg-secondary text-[14px]">
-          Press Enter to send
+      <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2 font-mono text-[11px] tracking-[1.5px]">
+        <p id="wispr-dictation-hint" className="text-ink-2">
+          {wispr ? 'POWERED BY WISPR FLOW DICTATION' : 'TYPING ALSO WORKS'} · ENTER TO SEND
         </p>
         {typing && (
-          <p className="text-accent-text inline-flex items-center gap-2 text-[14px] font-semibold">
-            <span aria-hidden="true" className="dv-wave dv-wave-fast h-4">
+          <p className="text-ink inline-flex items-center gap-2">
+            <span aria-hidden="true" className="dv-wave h-3.5">
               <span />
               <span />
               <span />
               <span />
               <span />
             </span>
-            Wispr Flow is typing…
+            WISPR FLOW IS TYPING…
           </p>
         )}
       </div>

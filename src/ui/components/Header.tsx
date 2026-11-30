@@ -1,6 +1,5 @@
 import type { SpeechMode } from '../../engine/runtime';
-import { LogoMark, Wordmark } from './Logo';
-import { CheckIcon, SettingsIcon, ShieldIcon, ShieldLockIcon } from './icons';
+import { SettingsIcon } from './icons';
 
 interface HeaderProps {
   curtainEnabled: boolean;
@@ -12,20 +11,19 @@ interface HeaderProps {
   onSpeechEngineChange: (mode: SpeechMode) => void;
 }
 
-/** Exact visible text of the speech-input control (segments joined by one space). */
-const SPEECH_VISIBLE_LABEL = 'Wispr Flow Web Speech';
+/** Exact visible text of the speech-input control (the two segments joined by one space). */
+const SPEECH_VISIBLE_LABEL = 'WISPR WEB SPEECH';
+/** Exact visible text of the Parda switch. */
+const PARDA_VISIBLE_LABEL = 'PARDA';
 
 const SEGMENT =
-  'flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-3 text-[15px] font-semibold whitespace-nowrap motion-safe:transition-colors motion-safe:duration-[var(--dv-dur)] lg:flex-none lg:px-3.5 lg:text-base';
-const SEGMENT_ON = 'bg-accent text-on-accent shadow-e1';
-const SEGMENT_OFF = 'text-fg-secondary';
+  'dv-t flex min-h-10 flex-1 items-center justify-center rounded-full px-3.5 font-mono text-[12px] tracking-[1.5px] whitespace-nowrap sm:flex-none sm:px-[18px]';
 
 /**
- * Sticky app header.
- * Phones (<1024px): two tiers — identity + Settings, then speech input + Parda.
- * Desktop: one row — identity left; speech input, Parda and Settings right.
- * The Parda switch and the speech-input control are each rendered ONCE and re-flowed with
- * CSS order, so ids and test selectors stay unique.
+ * Retro pill header: floating eye disc + dot-matrix wordmark on the left; status chip,
+ * recessed WISPR | WEB SPEECH control, PARDA switch and Settings disc on the right.
+ * Phones: a rounded card — identity + Settings on top, the controls wrap beneath.
+ * The speech control and the Parda switch are each rendered ONCE (unique ids / selectors).
  */
 export function Header({
   curtainEnabled,
@@ -45,38 +43,65 @@ export function Header({
     ? `${SPEECH_VISIBLE_LABEL}. Speech input is ${modeDescription}; Web Speech is not supported in this browser.`
     : `${SPEECH_VISIBLE_LABEL}. Speech input is ${modeDescription}; activate to switch.`;
 
+  const statusText = isWispr
+    ? 'WISPR · READY'
+    : `WEB SPEECH · MIC ${microphoneActive ? 'ON' : 'OFF'}`;
+  const statusDot = !isWispr && microphoneActive ? 'bg-ok' : 'bg-ink';
+
   return (
-    <header className="bg-bg/90 border-line sticky top-0 z-40 border-b pt-[var(--dv-safe-top)] backdrop-blur-md">
-      <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 lg:h-[72px] lg:flex-nowrap lg:gap-x-4 lg:px-6 lg:py-0">
-        {/* Identity */}
-        <div className="order-1 flex min-w-0 flex-1 items-center gap-3">
-          <LogoMark size={36} />
-          <h1 className="m-0 min-w-0">
-            <span className="flex lg:hidden">
-              <Wordmark compact />
-            </span>
-            <span className="hidden lg:flex">
-              <Wordmark />
-            </span>
+    <header className="dv-card flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[28px] py-3.5 pr-3.5 pl-4 lg:gap-x-2.5 lg:rounded-full">
+      {/* Identity */}
+      <div className="order-1 flex min-w-0 flex-1 items-center gap-3.5 lg:mr-auto lg:flex-none">
+        <div
+          aria-hidden="true"
+          className="dv-disc dv-float flex size-[52px] shrink-0 items-center justify-center rounded-full text-ink"
+        >
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            focusable="false"
+          >
+            <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+            <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        <div className="flex min-w-0 flex-col gap-[3px]">
+          <h1 className="font-dot m-0 text-[28px] leading-none font-black tracking-[1px] text-ink min-[400px]:text-[32px]">
+            DRISHTI·VANI
           </h1>
+          <p className="m-0 font-mono text-[11px] tracking-[2px] text-ink-2">
+            SILENT VISUAL CO-PILOT
+          </p>
+        </div>
+      </div>
+
+      {/* Settings disc: top row on phones, far right on desktop. */}
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        aria-label="Settings"
+        aria-haspopup="dialog"
+        className="dv-disc dv-t order-2 flex size-11 shrink-0 items-center justify-center rounded-full border-0 text-ink lg:order-4"
+      >
+        <SettingsIcon size={20} strokeWidth={1.8} />
+      </button>
+
+      {/* Controls cluster */}
+      <div className="order-3 flex w-full flex-wrap items-center gap-2.5 lg:w-auto">
+        {/* Status chip */}
+        <div className="order-2 flex min-h-11 items-center gap-2 rounded-full px-1 font-mono text-[11px] tracking-[1.5px] whitespace-nowrap text-ink-2 sm:order-1 sm:px-3.5">
+          <span
+            aria-hidden="true"
+            className={`dv-blink size-[7px] shrink-0 rounded-full ${statusDot}`}
+          />
+          {statusText}
         </div>
 
-        {/* Settings (tier 1 on phones, far right on desktop) */}
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-label="Settings"
-          aria-haspopup="dialog"
-          className="bg-surface-2 border-line text-fg hover:bg-surface-3 order-2 flex size-12 shrink-0 items-center justify-center gap-2 rounded-full border motion-safe:transition-colors lg:order-5 lg:w-auto lg:px-4"
-        >
-          <SettingsIcon size={22} />
-          <span className="hidden text-base font-semibold lg:inline">Settings</span>
-        </button>
-
-        {/* Line break between the two phone tiers */}
-        <div className="order-3 h-0 basis-full lg:hidden" aria-hidden="true" />
-
-        {/* Speech input: ONE button drawn as a two-segment control. */}
+        {/* Speech input: ONE toggle button drawn as a recessed two-segment control. */}
         <button
           type="button"
           onClick={() => {
@@ -84,64 +109,32 @@ export function Header({
           }}
           disabled={switchBlocked}
           aria-label={speechLabel}
-          className="bg-surface-2 border-line order-4 flex h-12 min-w-0 flex-1 items-stretch rounded-xl border p-1 disabled:cursor-not-allowed lg:order-3 lg:flex-none"
+          className="dv-recess order-1 flex w-full gap-0.5 rounded-full border-0 p-1 disabled:cursor-not-allowed sm:order-2 sm:w-auto"
         >
-          <span className={`${SEGMENT} ${isWispr ? SEGMENT_ON : SEGMENT_OFF}`}>
-            {isWispr && <CheckIcon size={16} className="hidden shrink-0 sm:block" />}
-            <span>Wispr Flow</span>
-          </span>{' '}
-          <span className={`${SEGMENT} ${isWispr ? SEGMENT_OFF : SEGMENT_ON}`}>
-            {!isWispr && <CheckIcon size={16} className="hidden shrink-0 sm:block" />}
-            <span>Web Speech</span>
+          <span className={`${SEGMENT} ${isWispr ? 'dv-on text-ink' : 'text-ink-2'}`}>WISPR</span>{' '}
+          <span className={`${SEGMENT} ${isWispr ? 'text-ink-2' : 'dv-on text-ink'}`}>
+            WEB SPEECH
           </span>
         </button>
 
-        {/* Parda privacy curtain — the trust feature. Exactly one in the DOM. */}
+        {/* Parda privacy curtain switch. Exactly one in the DOM. */}
         <button
           id="curtain-toggle-btn"
           type="button"
           role="switch"
           aria-checked={curtainEnabled}
-          aria-label={`Parda privacy curtain: camera ${curtainEnabled ? 'hidden' : 'visible'}`}
+          aria-label={`${PARDA_VISIBLE_LABEL}: camera privacy curtain`}
           onClick={onToggleCurtain}
-          className={`order-5 flex h-12 shrink-0 items-center gap-2 rounded-xl border px-2.5 motion-safe:transition-colors motion-safe:duration-[var(--dv-dur)] lg:order-4 lg:h-14 lg:gap-3 lg:px-3 ${
-            curtainEnabled
-              ? 'bg-accent-soft border-accent-border'
-              : 'bg-surface-1 border-line hover:bg-surface-2'
-          }`}
+          className="order-3 ml-auto flex min-h-12 items-center gap-3 rounded-full border-0 bg-transparent py-0 pr-1.5 pl-4 font-mono text-[12px] tracking-[1.5px] text-ink sm:ml-0"
         >
-          {curtainEnabled ? (
-            <ShieldLockIcon
-              size={22}
-              className="text-accent-text hidden shrink-0 min-[400px]:block"
-            />
-          ) : (
-            <ShieldIcon size={22} className="text-fg-secondary hidden shrink-0 min-[400px]:block" />
-          )}
-          <span className="flex flex-col items-start leading-tight">
-            <span className="text-fg text-base font-bold">Parda</span>{' '}
-            <span
-              className={`text-sm font-semibold whitespace-nowrap ${
-                curtainEnabled ? 'text-accent-text' : 'text-fg-secondary'
-              }`}
-            >
-              {curtainEnabled ? 'On' : 'Off'}
-              <span className="hidden lg:inline">
-                {curtainEnabled ? ' · Camera hidden' : ' · Camera visible'}
-              </span>
-            </span>
-          </span>
+          {PARDA_VISIBLE_LABEL}
           <span
             aria-hidden="true"
-            className={`relative inline-flex h-8 w-[52px] shrink-0 items-center rounded-full border-2 motion-safe:transition-colors motion-safe:duration-[var(--dv-dur)] ${
-              curtainEnabled ? 'bg-accent border-accent' : 'bg-surface-3 border-line-strong'
+            className={`dv-recess dv-t box-border flex h-[34px] w-[60px] shrink-0 items-center rounded-full p-1 ${
+              curtainEnabled ? 'justify-end bg-ink!' : 'justify-start'
             }`}
           >
-            <span
-              className={`absolute top-1/2 left-[2px] size-6 -translate-y-1/2 rounded-full shadow-e1 motion-safe:transition-transform motion-safe:duration-[var(--dv-dur)] motion-safe:ease-dv ${
-                curtainEnabled ? 'bg-on-accent translate-x-5' : 'bg-fg-secondary translate-x-0'
-              }`}
-            />
+            <span className="dv-disc size-[26px] rounded-full" />
           </span>
         </button>
       </div>

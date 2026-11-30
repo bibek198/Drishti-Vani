@@ -1,250 +1,136 @@
 @import 'tailwindcss';
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Drishti-Vani design tokens
-   Themes: dark (default) · light (prefers-color-scheme / data-theme="light")
-           · high contrast (prefers-contrast: more / data-contrast="high").
-   Every text/surface pair below is ≥ 7:1 (WCAG AAA) — see docs/DESIGN.md.
+   Drishti-Vani · Retro Monochrome
+   Light dotted ground, raised #F4F4F1 cards, recessed tracks, gradient discs,
+   a dark dot-matrix "screen", Doto + Space Mono + Space Grotesk, one red accent.
+   Every text/surface pair is ≥ 7:1 (WCAG AAA), verified in docs/DESIGN.md and by the
+   acceptance suite. High contrast: prefers-contrast: more / data-contrast="high".
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Surfaces: 0 = page, 1 = card, 2 = raised / track, 3 = sheet / popover */
-  --dv-bg: #0b0f19;
-  --dv-surface-0: #0b0f19;
-  --dv-surface-1: #121826;
-  --dv-surface-2: #1a2233;
-  --dv-surface-3: #232d42;
-  --dv-border: #2a3446;
-  --dv-border-strong: #3d4a61;
+  --dv-ground: #e6e6e3;
+  --dv-card: #f4f4f1;
+  --dv-recess: #e0e0dd;
+  --dv-raised: #fcfcfa;
+  --dv-line: #cfcfcb;
+  --dv-line-strong: #b9b9b4;
 
-  /* Text */
-  --dv-text: #ffffff;
-  --dv-text-secondary: #c5cedc;
-  --dv-text-disabled: #8b95a7;
+  --dv-ink: #111111; /* 13.2:1 worst */
+  --dv-ink-2: #3a3a38; /* secondary, 8.0:1 worst (design #5a5a57 darkened for AAA) */
+  --dv-ink-disabled: #6b6b68;
 
-  /* Accent (amber) */
-  --dv-accent: #facc15; /* fill */
-  --dv-on-accent: #0b0f19; /* text on accent fill, 12.5:1 */
-  --dv-accent-text: #facc15; /* accent used as text */
-  --dv-accent-soft: rgb(250 204 21 / 0.14);
-  --dv-accent-border: rgb(250 204 21 / 0.45);
+  --dv-screen: #0e0e0e;
+  --dv-screen-2: #191919;
+  --dv-screen-text: #ededed; /* 12.9:1 */
+  --dv-screen-muted: #bdbdbd; /* 8.1:1 */
 
-  /* Semantic */
-  --dv-success: #10b981;
-  --dv-success-text: #5eead4;
-  --dv-success-soft: rgb(16 185 129 / 0.14);
-  --dv-danger: #dc2626;
-  --dv-danger-strong: #b91c1c;
-  --dv-danger-deep: #991b1b; /* white small text 8.3:1 */
-  --dv-danger-text: #fca5a5;
-  --dv-danger-soft: rgb(239 68 68 / 0.14);
-  --dv-info: #3b82f6;
-  --dv-info-text: #93c5fd;
-  --dv-info-soft: rgb(59 130 246 / 0.14);
-  --dv-speaking: #06b6d4;
-  --dv-proximity: #f97316;
+  --dv-accent: #d71921; /* dots, glows, outlines (not small text) */
+  --dv-accent-strong: #a51217; /* fills with white text (7.8:1), large red text */
+  --dv-accent-text: #7f0e12; /* small red text on light surfaces (7.4:1) */
+  --dv-accent-soft: rgb(215 25 33 / 0.1);
 
-  --dv-focus: #facc15;
-  --dv-scrim: rgb(3 6 12 / 0.72);
+  --dv-ok: #10b981; /* status dot only */
+  --dv-ok-text: #134e4a;
+  --dv-info-text: #1e40af;
 
-  /* Elevation */
-  --dv-shadow-1: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 0 0 rgb(255 255 255 / 0.03) inset;
-  --dv-shadow-2: 0 8px 24px -10px rgb(0 0 0 / 0.65), 0 1px 0 0 rgb(255 255 255 / 0.04) inset;
-  --dv-shadow-3: 0 24px 56px -18px rgb(0 0 0 / 0.8), 0 1px 0 0 rgb(255 255 255 / 0.05) inset;
+  --dv-focus: #111111;
+  --dv-scrim: rgb(17 17 17 / 0.45);
 
-  /* Motion */
-  --dv-dur-fast: 120ms;
-  --dv-dur: 200ms;
-  --dv-dur-slow: 320ms;
   --dv-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  /* Safe areas (mobile notches / home indicator) */
   --dv-safe-top: env(safe-area-inset-top, 0px);
   --dv-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Light theme: amber is used as a FILL (dark text on it); amber TEXT is #713F12. */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme='dark']) {
-    color-scheme: light;
-    --dv-bg: #f6f7f9;
-    --dv-surface-0: #f6f7f9;
-    --dv-surface-1: #ffffff;
-    --dv-surface-2: #eef1f5;
-    --dv-surface-3: #ffffff;
-    --dv-border: #d5dae3;
-    --dv-border-strong: #aeb6c4;
-    --dv-text: #0b0f19;
-    --dv-text-secondary: #3b4556;
-    --dv-text-disabled: #6b7280;
-    --dv-accent: #facc15;
-    --dv-on-accent: #0b0f19;
-    --dv-accent-text: #713f12;
-    --dv-accent-soft: #fef3c7;
-    --dv-accent-border: #d4a20c;
-    --dv-success-text: #134e4a;
-    --dv-success-soft: #ccfbf1;
-    --dv-danger-text: #991b1b;
-    --dv-danger-soft: #fee2e2;
-    --dv-info-text: #1e40af;
-    --dv-info-soft: #dbeafe;
-    --dv-focus: #0b0f19;
-    --dv-scrim: rgb(15 23 42 / 0.45);
-    --dv-shadow-1: 0 1px 2px rgb(15 23 42 / 0.08);
-    --dv-shadow-2: 0 8px 24px -12px rgb(15 23 42 / 0.18);
-    --dv-shadow-3: 0 24px 56px -20px rgb(15 23 42 / 0.28);
-  }
-}
-:root[data-theme='light'] {
-  color-scheme: light;
-  --dv-bg: #f6f7f9;
-  --dv-surface-0: #f6f7f9;
-  --dv-surface-1: #ffffff;
-  --dv-surface-2: #eef1f5;
-  --dv-surface-3: #ffffff;
-  --dv-border: #d5dae3;
-  --dv-border-strong: #aeb6c4;
-  --dv-text: #0b0f19;
-  --dv-text-secondary: #3b4556;
-  --dv-text-disabled: #6b7280;
-  --dv-accent-text: #713f12;
-  --dv-accent-soft: #fef3c7;
-  --dv-accent-border: #d4a20c;
-  --dv-success-text: #134e4a;
-  --dv-success-soft: #ccfbf1;
-  --dv-danger-text: #991b1b;
-  --dv-danger-soft: #fee2e2;
-  --dv-info-text: #1e40af;
-  --dv-info-soft: #dbeafe;
-  --dv-focus: #0b0f19;
-  --dv-scrim: rgb(15 23 42 / 0.45);
-  --dv-shadow-1: 0 1px 2px rgb(15 23 42 / 0.08);
-  --dv-shadow-2: 0 8px 24px -12px rgb(15 23 42 / 0.18);
-  --dv-shadow-3: 0 24px 56px -20px rgb(15 23 42 / 0.28);
-}
-
-/* High contrast: pure black, white borders, no translucency, thicker focus. */
 @media (prefers-contrast: more) {
   :root:not([data-contrast='normal']) {
-    color-scheme: dark;
-    --dv-bg: #000000;
-    --dv-surface-0: #000000;
-    --dv-surface-1: #000000;
-    --dv-surface-2: #0d0d0d;
-    --dv-surface-3: #000000;
-    --dv-border: #ffffff;
-    --dv-border-strong: #ffffff;
-    --dv-text: #ffffff;
-    --dv-text-secondary: #ffffff;
-    --dv-text-disabled: #d4d4d4;
-    --dv-accent-text: #ffe500;
-    --dv-accent-soft: #000000;
-    --dv-accent-border: #ffe500;
-    --dv-success-text: #6ef7da;
-    --dv-danger-text: #ffb4b4;
-    --dv-info-text: #b8d8ff;
-    --dv-focus: #ffe500;
+    --dv-ground: #ffffff;
+    --dv-card: #ffffff;
+    --dv-recess: #ffffff;
+    --dv-raised: #ffffff;
+    --dv-line: #111111;
+    --dv-line-strong: #000000;
+    --dv-ink-2: #111111;
+    --dv-ink-disabled: #3a3a38;
+    --dv-screen-muted: #ededed;
   }
 }
 :root[data-contrast='high'] {
-  color-scheme: dark;
-  --dv-bg: #000000;
-  --dv-surface-0: #000000;
-  --dv-surface-1: #000000;
-  --dv-surface-2: #0d0d0d;
-  --dv-surface-3: #000000;
-  --dv-border: #ffffff;
-  --dv-border-strong: #ffffff;
-  --dv-text: #ffffff;
-  --dv-text-secondary: #ffffff;
-  --dv-text-disabled: #d4d4d4;
-  --dv-accent-text: #ffe500;
-  --dv-accent-soft: #000000;
-  --dv-accent-border: #ffe500;
-  --dv-success-text: #6ef7da;
-  --dv-danger-text: #ffb4b4;
-  --dv-info-text: #b8d8ff;
-  --dv-focus: #ffe500;
+  --dv-ground: #ffffff;
+  --dv-card: #ffffff;
+  --dv-recess: #ffffff;
+  --dv-raised: #ffffff;
+  --dv-line: #111111;
+  --dv-line-strong: #000000;
+  --dv-ink-2: #111111;
+  --dv-ink-disabled: #3a3a38;
+  --dv-screen-muted: #ededed;
 }
 
-/* ─────────────── Tailwind mapping (utility classes read the live variables) ─────────────── */
+/* ─────────────── Tailwind mapping ─────────────── */
 @theme inline {
-  --color-bg: var(--dv-bg);
-  --color-surface-0: var(--dv-surface-0);
-  --color-surface-1: var(--dv-surface-1);
-  --color-surface-2: var(--dv-surface-2);
-  --color-surface-3: var(--dv-surface-3);
-  --color-line: var(--dv-border);
-  --color-line-strong: var(--dv-border-strong);
-  --color-fg: var(--dv-text);
-  --color-fg-secondary: var(--dv-text-secondary);
-  --color-fg-disabled: var(--dv-text-disabled);
-  --color-accent: var(--dv-accent);
-  --color-on-accent: var(--dv-on-accent);
-  --color-accent-text: var(--dv-accent-text);
-  --color-accent-soft: var(--dv-accent-soft);
-  --color-accent-border: var(--dv-accent-border);
-  --color-success: var(--dv-success);
-  --color-success-text: var(--dv-success-text);
-  --color-success-soft: var(--dv-success-soft);
-  --color-danger: var(--dv-danger);
-  --color-danger-strong: var(--dv-danger-strong);
-  --color-danger-deep: var(--dv-danger-deep);
-  --color-danger-text: var(--dv-danger-text);
-  --color-danger-soft: var(--dv-danger-soft);
-  --color-info: var(--dv-info);
+  --color-ground: var(--dv-ground);
+  --color-card: var(--dv-card);
+  --color-recess: var(--dv-recess);
+  --color-raised: var(--dv-raised);
+  --color-ink: var(--dv-ink);
+  --color-ink-2: var(--dv-ink-2);
+  --color-ink-disabled: var(--dv-ink-disabled);
+  --color-screen: var(--dv-screen);
+  --color-screen-2: var(--dv-screen-2);
+  --color-screen-text: var(--dv-screen-text);
+  --color-screen-muted: var(--dv-screen-muted);
+  --color-red: var(--dv-accent);
+  --color-red-strong: var(--dv-accent-strong);
+  --color-red-text: var(--dv-accent-text);
+  --color-red-soft: var(--dv-accent-soft);
+  --color-ok: var(--dv-ok);
+  --color-ok-text: var(--dv-ok-text);
+
+  /* Previous token names, remapped to the retro palette */
+  --color-bg: var(--dv-ground);
+  --color-surface-0: var(--dv-ground);
+  --color-surface-1: var(--dv-card);
+  --color-surface-2: var(--dv-recess);
+  --color-surface-3: var(--dv-card);
+  --color-line: var(--dv-line);
+  --color-line-strong: var(--dv-line-strong);
+  --color-fg: var(--dv-ink);
+  --color-fg-secondary: var(--dv-ink-2);
+  --color-fg-disabled: var(--dv-ink-disabled);
+  --color-accent: var(--dv-ink);
+  --color-on-accent: var(--dv-card);
+  --color-accent-text: var(--dv-ink);
+  --color-accent-soft: var(--dv-recess);
+  --color-accent-border: var(--dv-line-strong);
+  --color-success: var(--dv-ok);
+  --color-success-text: var(--dv-ok-text);
+  --color-success-soft: var(--dv-recess);
+  --color-danger: var(--dv-accent);
+  --color-danger-strong: var(--dv-accent-strong);
+  --color-danger-deep: var(--dv-accent-strong);
+  --color-danger-text: var(--dv-accent-text);
+  --color-danger-soft: var(--dv-accent-soft);
+  --color-info: var(--dv-info-text);
   --color-info-text: var(--dv-info-text);
-  --color-info-soft: var(--dv-info-soft);
-  --color-speaking: var(--dv-speaking);
-  --color-proximity: var(--dv-proximity);
+  --color-info-soft: var(--dv-recess);
+  --color-speaking: var(--dv-ink);
+  --color-proximity: var(--dv-accent);
 
-  /* Legacy aliases (pre-redesign components) */
-  --color-surface: var(--dv-bg);
-  --color-surface-alt: var(--dv-surface-2);
-  --color-border: var(--dv-border);
-  --color-glass: var(--dv-surface-1);
-  --color-glass-strong: var(--dv-surface-2);
-  --color-glass-hover: var(--dv-surface-3);
-  --color-hairline: var(--dv-border);
-  --color-hairline-strong: var(--dv-border-strong);
-  --color-primary: var(--dv-accent-text);
-  --color-primary-soft: var(--dv-accent-soft);
-  --color-text: var(--dv-text);
-  --color-muted: var(--dv-text-secondary);
-  --color-sentinel: var(--dv-success);
-  --color-emergency: #ef4444;
-  --color-emergency-soft: var(--dv-danger-text);
-  --color-emergency-strong: var(--dv-danger);
-  --color-emergency-deep: var(--dv-danger-strong);
-  --color-emergency-darkest: var(--dv-danger-deep);
-
-  /* Radius scale 8 / 12 / 16 / 24 / pill */
   --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
   --radius-pill: 999px;
-  --radius-card: 16px;
-  --radius-tile: 12px;
 
-  /* Type */
   --font-sans:
-    'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', -apple-system, BlinkMacSystemFont,
-    'Segoe UI', Roboto, system-ui, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Roboto Mono', monospace;
-  --text-display: 2.5rem; /* 40 */
-  --text-display--line-height: 1.15;
+    'Space Grotesk', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, -apple-system,
+    'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-dot: 'Doto', 'Space Mono', ui-monospace, monospace;
 
-  /* Elevation */
-  --shadow-e1: var(--dv-shadow-1);
-  --shadow-e2: var(--dv-shadow-2);
-  --shadow-e3: var(--dv-shadow-3);
-  --shadow-glass: var(--dv-shadow-2);
-  --shadow-float: var(--dv-shadow-3);
-
-  /* Motion */
   --ease-dv: var(--dv-ease);
 }
 
@@ -254,21 +140,17 @@ html,
 body,
 #root {
   min-height: 100%;
-  background-color: var(--dv-bg);
-  color: var(--dv-text);
+  background-color: var(--dv-ground);
+  color: var(--dv-ink);
 }
 
 body {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.5;
-  font-feature-settings: 'cv11', 'ss01';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Indic scripts read better slightly larger and never letter-spaced. */
 :lang(hi),
 :lang(gu) {
   letter-spacing: 0 !important;
@@ -276,71 +158,142 @@ body {
 }
 
 ::selection {
-  background: var(--dv-accent);
-  color: var(--dv-on-accent);
+  background: var(--dv-ink);
+  color: var(--dv-card);
 }
 
-/* One consistent, high-visibility focus ring (3 px). */
-:focus-visible {
-  outline: 3px solid var(--dv-focus);
-  outline-offset: 2px;
-  border-radius: 6px;
+/* In the base layer so a component can deliberately move the ring (e.g. the Ask pill draws
+   it around the whole field instead of the inner input). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--dv-focus);
+    outline-offset: 3px;
+  }
 }
 
-/* ═══════════════════════ Surface utilities ═══════════════════════ */
+/* ═══════════════════════ Retro surfaces (from the design) ═══════════════════════ */
 
+.dv-ground {
+  background-color: var(--dv-ground);
+  background-image: radial-gradient(rgb(0 0 0 / 0.07) 1px, transparent 1.3px);
+  background-size: 16px 16px;
+}
+.dv-screen {
+  background-color: var(--dv-screen);
+  background-image: radial-gradient(rgb(255 255 255 / 0.12) 1px, transparent 1.3px);
+  background-size: 14px 14px;
+  color: var(--dv-screen-text);
+}
 .dv-card {
-  background: var(--dv-surface-1);
-  border: 1px solid var(--dv-border);
-  box-shadow: var(--dv-shadow-1);
+  background: var(--dv-card);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 22px 44px -22px rgb(0 0 0 / 0.28);
 }
-.dv-raised {
-  background: var(--dv-surface-2);
-  border: 1px solid var(--dv-border);
-  box-shadow: var(--dv-shadow-2);
+.dv-recess {
+  background: var(--dv-recess);
+  box-shadow:
+    inset 0 2px 5px rgb(0 0 0 / 0.1),
+    inset 0 -1px 0 rgb(255 255 255 / 0.8);
 }
-.dv-sheet {
-  background: var(--dv-surface-3);
-  border: 1px solid var(--dv-border-strong);
-  box-shadow: var(--dv-shadow-3);
+.dv-disc {
+  background: linear-gradient(180deg, #fcfcfa, #e6e6e3);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 2px 4px rgb(0 0 0 / 0.08),
+    0 12px 22px -8px rgb(0 0 0 / 0.3);
 }
-
-/* Legacy (pre-redesign) */
-.dv-glass {
-  background: var(--dv-surface-1);
-  border: 1px solid var(--dv-border);
-  box-shadow: var(--dv-shadow-1);
+.dv-disc-dk {
+  background: linear-gradient(180deg, #262626, #0a0a0a);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 16px 34px -8px rgb(0 0 0 / 0.85);
+  color: var(--dv-screen-text);
+}
+.dv-on {
+  background: var(--dv-raised) !important;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 8px 16px -8px rgb(0 0 0 / 0.35);
+}
+.dv-t {
+  transition:
+    transform 0.4s var(--dv-ease),
+    box-shadow 0.4s var(--dv-ease),
+    background-color 0.3s,
+    color 0.3s;
+}
+.dv-tile:hover:not([aria-disabled='true']) {
+  transform: translateY(-3px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 2px 4px rgb(0 0 0 / 0.06),
+    0 30px 50px -22px rgb(0 0 0 / 0.38);
+}
+.dv-tile:active:not([aria-disabled='true']) {
+  transform: translateY(0) scale(0.985);
+}
+.dv-tile:hover:not([aria-disabled='true']) .dv-disc,
+.dv-tile:hover:not([aria-disabled='true']) .dv-disc-dk {
+  transform: translateY(-3px);
 }
 .dv-float {
-  background: var(--dv-surface-2);
-  border: 1px solid var(--dv-border-strong);
-  box-shadow: var(--dv-shadow-3);
+  animation: dvf 4.8s ease-in-out infinite;
 }
-.dv-hairline {
-  border-color: var(--dv-border);
+.dv-shadow {
+  animation: dvs 4.8s ease-in-out infinite;
 }
-.dv-focus:focus-visible {
-  outline: 3px solid var(--dv-focus);
-  outline-offset: 2px;
+.dv-blink {
+  animation: dvb 1.2s steps(2, start) infinite;
+}
+.dv-stripes {
+  background: repeating-linear-gradient(135deg, #0e0e0e 0 10px, #191919 10px 20px);
 }
 .dv-scroll {
   scrollbar-width: thin;
-  scrollbar-color: var(--dv-border-strong) transparent;
+  scrollbar-color: var(--dv-line-strong) transparent;
 }
 
-/* ═══════════════════════ Motion primitives ═══════════════════════ */
+/* High contrast: replace soft shadows with solid outlines. */
+:root[data-contrast='high'] .dv-card,
+:root[data-contrast='high'] .dv-recess,
+:root[data-contrast='high'] .dv-disc,
+:root[data-contrast='high'] .dv-on {
+  box-shadow: none;
+  border: 2px solid #111;
+}
+@media (prefers-contrast: more) {
+  :root:not([data-contrast='normal']) .dv-card,
+  :root:not([data-contrast='normal']) .dv-recess,
+  :root:not([data-contrast='normal']) .dv-disc,
+  :root:not([data-contrast='normal']) .dv-on {
+    box-shadow: none;
+    border: 2px solid #111;
+  }
+}
 
+/* Legacy utilities still referenced by older markup */
+.dv-raised,
+.dv-sheet,
+.dv-glass,
+.dv-float-surface {
+  background: var(--dv-card);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 22px 44px -22px rgb(0 0 0 / 0.28);
+}
 .dv-spinner {
   display: inline-block;
   width: 1.25rem;
   height: 1.25rem;
-  border: 2.5px solid color-mix(in srgb, var(--dv-accent-text) 25%, transparent);
-  border-top-color: var(--dv-accent-text);
+  border: 2.5px solid rgb(17 17 17 / 0.2);
+  border-top-color: var(--dv-ink);
   border-radius: 9999px;
   animation: dv-spin 0.8s linear infinite;
 }
-
-/* Waveform: <span class="dv-wave"><span/>×5</span>; colour = currentColor. */
 .dv-wave {
   display: inline-flex;
   align-items: center;
@@ -352,11 +305,7 @@ body {
   height: 100%;
   background: currentColor;
   border-radius: 999px;
-  transform-origin: center;
   animation: dv-wave 1s ease-in-out infinite;
-}
-.dv-wave > span:nth-child(1) {
-  animation-delay: -0.2s;
 }
 .dv-wave > span:nth-child(2) {
   animation-delay: -0.55s;
@@ -370,56 +319,42 @@ body {
 .dv-wave > span:nth-child(5) {
   animation-delay: -0.35s;
 }
-.dv-wave.dv-wave-fast > span {
-  animation-duration: 0.6s;
-}
-
 .dv-breathe {
-  animation: dv-breathe 2.8s ease-in-out infinite;
+  animation: dvb 1.2s steps(2, start) infinite;
 }
-
-/* Soft pulse ring for the speaking answer / Ask button. */
 .dv-pulse {
   animation: dv-pulse 1.6s var(--dv-ease) infinite;
 }
-
-/* Skeleton shimmer for the initializing state. */
 .dv-skeleton {
-  background: linear-gradient(
-    100deg,
-    var(--dv-surface-2) 30%,
-    var(--dv-surface-3) 50%,
-    var(--dv-surface-2) 70%
-  );
+  background: linear-gradient(100deg, #151515 30%, #222 50%, #151515 70%);
   background-size: 300% 100%;
   animation: dv-shimmer 1.4s linear infinite;
 }
-
-/* Legacy equalizer */
-.dv-eq {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 1.25rem;
-}
-.dv-eq > span {
-  width: 4px;
-  height: 100%;
-  background: var(--dv-speaking);
-  border-radius: 2px;
-  transform-origin: bottom;
-  animation: dv-eq 0.9s ease-in-out infinite;
-}
-
-/* Hazard: ≤ 2.5 alternations per second (well under the 3 flashes/s seizure threshold). */
+/* Hazard: ≤ 2.5 alternations per second (under the 3 flashes/s threshold). */
 .animate-dv-flash {
   animation: dv-flash 0.8s steps(2, jump-none) infinite;
 }
 .dv-emergency-frame {
-  box-shadow: inset 0 0 0 4px #ef4444;
+  box-shadow: inset 0 0 0 4px var(--dv-accent);
   animation: dv-frame 0.8s ease-in-out infinite alternate;
 }
 
+@keyframes dvf {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes dvs {
+  50% {
+    transform: scaleX(0.75);
+    opacity: 0.45;
+  }
+}
+@keyframes dvb {
+  to {
+    visibility: hidden;
+  }
+}
 @keyframes dv-spin {
   to {
     transform: rotate(360deg);
@@ -434,20 +369,9 @@ body {
     transform: scaleY(1);
   }
 }
-@keyframes dv-breathe {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.8;
-    transform: scale(0.9);
-  }
-}
 @keyframes dv-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+    box-shadow: 0 0 0 0 rgb(17 17 17 / 0.35);
   }
   100% {
     box-shadow: 0 0 0 14px transparent;
@@ -458,26 +382,17 @@ body {
     background-position: -150% 0;
   }
 }
-@keyframes dv-eq {
-  0%,
-  100% {
-    transform: scaleY(0.3);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-}
 @keyframes dv-flash {
   from {
-    background-color: var(--dv-danger);
+    background-color: var(--dv-accent-strong);
   }
   to {
-    background-color: var(--dv-danger-strong);
+    background-color: #7f0e12;
   }
 }
 @keyframes dv-frame {
   from {
-    box-shadow: inset 0 0 0 4px #ef4444;
+    box-shadow: inset 0 0 0 4px var(--dv-accent);
   }
   to {
     box-shadow: inset 0 0 0 4px transparent;
@@ -492,10 +407,11 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
-  .dv-wave > span {
-    transform: scaleY(0.6);
+  .dv-blink,
+  .dv-breathe {
+    animation: none !important;
   }
   .dv-emergency-frame {
-    box-shadow: inset 0 0 0 4px #ef4444;
+    box-shadow: inset 0 0 0 4px var(--dv-accent);
   }
 }

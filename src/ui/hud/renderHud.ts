@@ -1,10 +1,4 @@
-import { DRISHTI_CONFIG } from '../../config/constants';
-import type {
-  DetectedObjectRecord,
-  EvaluatorHUDState,
-  ProximityTier,
-  SpatialSector,
-} from '../../contracts';
+import type { DetectedObjectRecord, EvaluatorHUDState, SpatialSector } from '../../contracts';
 
 export interface HudTelemetry {
   fps: number;
@@ -13,34 +7,34 @@ export interface HudTelemetry {
   backend: string | null;
 }
 
-/** System UI stack (SF Pro on Apple platforms). */
-const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif';
+/** Space Mono, matching the DOM chips; system mono as fallback. */
+const MONO = '"Space Mono", ui-monospace, "SF Mono", Menlo, monospace';
 
 /**
- * Canvas colours are fixed (not theme tokens): the HUD sits on the camera image, so it keeps
- * one dark-glass look in every theme.
+ * Canvas colours are fixed (not theme tokens): the HUD sits on the dark camera screen, so it
+ * keeps one monochrome look in every theme, with red reserved for threats.
  */
-const CHIP_FILL = 'rgba(11, 15, 25, 0.78)';
-const CHIP_FILL_STRONG = 'rgba(11, 15, 25, 0.88)';
-const CHIP_STROKE = 'rgba(255, 255, 255, 0.16)';
-const ACCENT = DRISHTI_CONFIG.DISPLAY.COLOR_ACCENT; // #FACC15
-const ON_ACCENT = DRISHTI_CONFIG.DISPLAY.COLOR_BG; // #0B0F19, 12.5:1 on accent
-const GHOST_STROKE = 'rgba(148, 163, 184, 0.6)';
-const GHOST_TEXT = '#C5CEDC';
+const WHITE = '#EDEDED';
+const WHITE_BRIGHT = '#FFFFFF';
+const RED = '#D71921';
+const DIVIDER = 'rgba(255, 255, 255, 0.75)';
+const PILL_FILL = 'rgba(14, 14, 14, 0.82)';
+const PILL_STROKE = 'rgba(255, 255, 255, 0.18)';
+const THREAT_PILL_FILL = 'rgba(165, 18, 23, 0.92)'; // #A51217: white text 7.8:1
+const GHOST_STROKE = 'rgba(255, 255, 255, 0.35)';
+const GHOST_FILL = 'rgba(14, 14, 14, 0.7)';
+const GHOST_TEXT = '#BDBDBD';
 
 /** Minimum on-screen (CSS px) type size for every HUD label. */
 const LABEL_PX = 14;
 
-const SECTOR_NAME: Readonly<Record<SpatialSector, string>> = {
-  LEFT: 'Left',
-  CENTER: 'Centre',
-  RIGHT: 'Right',
-};
+/** Space kept clear at the top for the DOM zone chips (CSS px, before scaling). */
+const CHIP_ROW_RESERVE = 50;
 
-const PROXIMITY_NAME: Readonly<Record<ProximityTier, string>> = {
-  CLOSE: 'Close',
-  MID: 'Mid',
-  FAR: 'Far',
+const SECTOR_SHORT: Readonly<Record<SpatialSector, string>> = {
+  LEFT: 'L',
+  CENTER: 'C',
+  RIGHT: 'R',
 };
 
 type Ctx = CanvasRenderingContext2D;
@@ -69,8 +63,8 @@ function drawChip(
   w: number,
   h: number,
   scale: number,
-  fill: string = CHIP_FILL,
-  stroke: string = CHIP_STROKE,
+  fill: string = PILL_FILL,
+  stroke: string = PILL_STROKE,
 ): void {
   roundedRectPath(ctx, x, y, w, h, h / 2);
   ctx.fillStyle = fill;
@@ -110,8 +104,9 @@ function drawCornerBrackets(
 
 /**
  * Draws the evaluator overlay on a transparent canvas above the live video (TRD §8):
- * dashed 35% / 65% dividers, zone badges (accent-filled when occupied), rounded bounding boxes
- * with label pills, faded decay-horizon ghosts, and a telemetry pill.
+ * dashed 35% / 65% dividers, monochrome rounded bounding boxes with corner brackets and label
+ * pills (red for threats), and faded decay-horizon ghosts. Zone chips and FPS / MS telemetry
+ * are DOM pills in CameraViewport.
  *
  * `scale` = device pixel ratio × a size factor (≥ 1), so one `px(n)` unit is at least one CSS
  * pixel and labels never render below 14 CSS px.
@@ -121,7 +116,6 @@ export function renderHud(
   hud: EvaluatorHUDState,
   decay: readonly DetectedObjectRecord[],
   now: number,
-  telemetry: HudTelemetry,
   scale: number,
 ): void {
   const { canvasWidth: w, canvasHeight: h } = hud;
@@ -132,13 +126,11 @@ export function renderHud(
   const { leftX, rightX } = hud.sectorDividers;
 
   // 1. Zone dividers — dashed (8 on / 6 off ≈ 57%), butt caps so the duty cycle stays honest.
-  //    AC7: yellow, ≥ 2×scale wide, vertical coverage 30–95% of the pixel column.
+  //    AC7: bright white, ≥ 2×scale wide, vertical coverage 30–95% of the pixel column.
   ctx.save();
   ctx.setLineDash([px(8), px(6)]);
   ctx.lineCap = 'butt';
-  ctx.strokeStyle = hud.isEmergencyAlertActive
-    ? DRISHTI_CONFIG.DISPLAY.COLOR_ALERT
-    : DRISHTI_CONFIG.DISPLAY.COLOR_SECTOR_LINE;
+  ctx.strokeStyle = hud.isEmergencyAlertActive ? RED : DIVIDER;
   ctx.lineWidth = px(2.5);
   for (const x of [leftX, rightX]) {
     ctx.beginPath();
@@ -150,48 +142,11 @@ export function renderHud(
 
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
+  const topReserve = px(CHIP_ROW_RESERVE);
 
-  // 2. Zone badges, inset inside their own zone so they never sit on a divider column.
-  const occupied: Record<SpatialSector, boolean> = { LEFT: false, CENTER: false, RIGHT: false };
-  for (const box of hud.renderedBoxes) occupied[box.sector] = true;
-
-  const badgeTop = px(10);
-  const badgeH = px(28);
-  const badgePadX = px(11);
-  const inset = px(10);
-  ctx.font = `600 ${px(LABEL_PX + 0.5)}px ${SANS}`;
-  const zones: Array<[SpatialSector, string, number, number]> = [
-    ['LEFT', '0–35%', 0, leftX],
-    ['CENTER', '35–65%', leftX, rightX - leftX],
-    ['RIGHT', '65–100%', rightX, w - rightX],
-  ];
-  for (const [sector, range, zoneX, zoneW] of zones) {
-    const short = SECTOR_NAME[sector];
-    const full = `${short} · ${range}`;
-    const fits = (t: string): boolean =>
-      ctx.measureText(t).width + badgePadX * 2 + inset * 2 <= zoneW;
-    const text = fits(full) ? full : short;
-    const tw = ctx.measureText(text).width;
-    const bx = zoneX + inset;
-    const active = occupied[sector];
-    drawChip(
-      ctx,
-      bx,
-      badgeTop,
-      tw + badgePadX * 2,
-      badgeH,
-      scale,
-      active ? ACCENT : CHIP_FILL,
-      active ? 'rgba(11, 15, 25, 0.35)' : CHIP_STROKE,
-    );
-    ctx.fillStyle = active ? ON_ACCENT : '#FFFFFF';
-    ctx.fillText(text, bx + badgePadX, badgeTop + badgeH / 2);
-  }
-  const badgeRowBottom = badgeTop + badgeH + px(6);
-
-  // 3. Decay-horizon ghosts (temporal memory, 3–8 s): dashed muted outline + "(Ns ago)" pill.
+  // 2. Decay-horizon ghosts (temporal memory, 3–8 s): dashed faint outline + "(Ns ago)" pill.
   ctx.save();
-  ctx.font = `500 ${px(LABEL_PX)}px ${SANS}`;
+  ctx.font = `400 ${px(LABEL_PX)}px ${MONO}`;
   for (const r of decay) {
     const x = r.bbox.x * w;
     const y = r.bbox.y * h;
@@ -202,49 +157,48 @@ export function renderHud(
     ctx.stroke();
     ctx.setLineDash([]);
     const ago = Math.max(1, Math.round((now - r.timestamp) / 1000));
-    const text = `${r.label} (${ago}s ago)`;
+    const text = `${r.label.toUpperCase()} (${ago}S AGO)`;
     const tw = ctx.measureText(text).width;
     const gh = px(24);
     const gx = Math.min(Math.max(0, x + px(6)), Math.max(0, w - tw - px(16)));
-    const gy = Math.max(y + px(6), badgeRowBottom);
-    drawChip(ctx, gx, gy, tw + px(16), gh, scale, 'rgba(11, 15, 25, 0.6)');
+    const gy = Math.max(y + px(6), topReserve);
+    drawChip(ctx, gx, gy, tw + px(16), gh, scale, GHOST_FILL, PILL_STROKE);
     ctx.fillStyle = GHOST_TEXT;
     ctx.fillText(text, gx + px(8), gy + gh / 2);
   }
   ctx.restore();
 
-  // 4. Live bounding boxes with attached label pills.
+  // 3. Live bounding boxes with attached label pills.
   const tagH = px(28);
-  const dotR = px(4);
   for (const box of hud.renderedBoxes) {
     const [bx, by, bw, bh] = box.boxPixels;
     const radius = px(10);
+    const close = box.proximity === 'CLOSE';
+    const stroke = box.isThreat ? RED : close ? WHITE_BRIGHT : WHITE;
 
     ctx.save();
     roundedRectPath(ctx, bx, by, bw, bh, radius);
-    ctx.globalAlpha = box.isThreat ? 0.14 : 0.07;
-    ctx.fillStyle = box.color;
+    ctx.globalAlpha = box.isThreat ? 0.16 : close ? 0.08 : 0.05;
+    ctx.fillStyle = stroke;
     ctx.fill();
-    ctx.globalAlpha = box.isThreat ? 1 : 0.6;
-    ctx.strokeStyle = box.color;
-    ctx.lineWidth = px(box.isThreat ? 4 : 1.5);
+    ctx.globalAlpha = box.isThreat ? 1 : close ? 0.95 : 0.8;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = px(box.isThreat ? 4 : close ? 2.5 : 2);
     ctx.stroke();
     ctx.globalAlpha = 1;
     ctx.lineCap = 'round';
-    ctx.lineWidth = px(box.isThreat ? 5 : 3.5);
+    ctx.lineWidth = px(box.isThreat ? 5 : close ? 4 : 3.5);
     drawCornerBrackets(ctx, bx, by, bw, bh, radius, px(18));
     ctx.restore();
 
-    const tag = `${box.isThreat ? '⚠ ' : ''}${box.label} · ${SECTOR_NAME[box.sector]} · ${PROXIMITY_NAME[box.proximity]}`;
-    ctx.font = `600 ${px(LABEL_PX)}px ${SANS}`;
+    const tag = `${box.isThreat ? '⚠ ' : ''}${box.label.toUpperCase()} · ${SECTOR_SHORT[box.sector]} · ${box.proximity}`;
+    ctx.font = `${box.isThreat ? 700 : 400} ${px(LABEL_PX)}px ${MONO}`;
     const textW = ctx.measureText(tag).width;
-    const padL = px(10);
-    const gap = px(8);
-    const padR = px(12);
-    const tagW = padL + dotR * 2 + gap + textW + padR;
-    // Above the box when there is room, otherwise just inside it; never under the badge row.
+    const padX = px(11);
+    const tagW = textW + padX * 2;
+    // Above the box when there is room, otherwise just inside it; never under the chip row.
     const above = by - tagH - px(4);
-    const tagY = above >= badgeRowBottom ? above : Math.max(by + px(4), badgeRowBottom);
+    const tagY = above >= topReserve ? above : Math.max(by + px(4), topReserve);
     const tagX = Math.min(Math.max(0, bx), Math.max(0, w - tagW));
     drawChip(
       ctx,
@@ -253,33 +207,10 @@ export function renderHud(
       tagW,
       tagH,
       scale,
-      CHIP_FILL_STRONG,
-      box.isThreat ? DRISHTI_CONFIG.DISPLAY.COLOR_ALERT : CHIP_STROKE,
+      box.isThreat ? THREAT_PILL_FILL : PILL_FILL,
+      box.isThreat ? RED : PILL_STROKE,
     );
-    ctx.beginPath();
-    ctx.arc(tagX + padL + dotR, tagY + tagH / 2, dotR, 0, Math.PI * 2);
-    ctx.fillStyle = box.color;
-    ctx.fill();
-    ctx.fillStyle = box.isThreat ? '#FCA5A5' : DRISHTI_CONFIG.DISPLAY.COLOR_TEXT;
-    ctx.fillText(tag, tagX + padL + dotR * 2 + gap, tagY + tagH / 2);
+    ctx.fillStyle = WHITE_BRIGHT;
+    ctx.fillText(tag, tagX + padX, tagY + tagH / 2);
   }
-
-  // 5. Telemetry pill, bottom-left (backend dropped on narrow canvases).
-  const narrow = w < px(480);
-  const parts = [
-    `${telemetry.fps.toFixed(1)} FPS`,
-    `${Math.round(telemetry.frameMs)} ms`,
-    telemetry.tensors !== null ? `${telemetry.tensors} tensors` : null,
-    telemetry.backend && !narrow ? telemetry.backend.replace(/^webgl$/i, 'WebGL') : null,
-  ].filter((p): p is string => p !== null);
-  const strip = parts.join(' · ');
-  ctx.font = `600 ${px(LABEL_PX)}px ${SANS}`;
-  const sw = ctx.measureText(strip).width;
-  const stripH = px(28);
-  const stripPad = px(12);
-  const stripX = px(10);
-  const stripY = h - stripH - px(10);
-  drawChip(ctx, stripX, stripY, sw + stripPad * 2, stripH, scale);
-  ctx.fillStyle = DRISHTI_CONFIG.DISPLAY.COLOR_MUTED;
-  ctx.fillText(strip, stripX + stripPad, stripY + stripH / 2);
 }

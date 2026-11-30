@@ -6,47 +6,40 @@ sighted evaluators, who need to see what the camera and the model are doing. Eve
 below serves one of them, and every text/surface pair is checked against WCAG 2.2 AAA by the
 acceptance suite (`npm run e2e`) in dark, light and phone layouts.
 
-## Tokens
+## Tokens — "Retro Monochrome"
 
-All tokens are CSS custom properties in `src/index.css`, mapped to Tailwind utilities. Three
-themes switch by variables only: **dark** (default), **light** (`prefers-color-scheme: light` or
-Settings), **high contrast** (`prefers-contrast: more` or Settings).
+The look follows the team's design canvas _Drishti-Vani · Retro Monochrome UI_: a light dotted
+ground, raised neumorphic cards, recessed tracks, gradient icon discs, a dark dot-matrix camera
+screen, dot-matrix display type and a single red accent. All tokens are CSS custom properties in
+`src/index.css`, mapped to Tailwind utilities. One light theme, plus **high contrast**
+(`prefers-contrast: more` or Settings → Contrast), which swaps soft shadows for solid outlines.
 
 ### Colour
 
-| Token              | Dark                  | Light                 | Use                                                           |
-| ------------------ | --------------------- | --------------------- | ------------------------------------------------------------- |
-| `bg` / surface-0   | `#0B0F19`             | `#F6F7F9`             | Page                                                          |
-| surface-1          | `#121826`             | `#FFFFFF`             | Cards                                                         |
-| surface-2          | `#1A2233`             | `#EEF1F5`             | Raised controls, tracks                                       |
-| surface-3          | `#232D42`             | `#FFFFFF`             | Sheets, popovers, toasts                                      |
-| border / strong    | `#2A3446` / `#3D4A61` | `#D5DAE3` / `#AEB6C4` | Hairlines                                                     |
-| text               | `#FFFFFF`             | `#0B0F19`             | Primary text (≥ 13.7:1)                                       |
-| text-secondary     | `#C5CEDC`             | `#3B4556`             | Secondary text (≥ 8.5:1)                                      |
-| accent (fill)      | `#FACC15`             | `#FACC15`             | Primary actions, selected state, with `#0B0F19` text (12.5:1) |
-| accent-text        | `#FACC15`             | `#713F12`             | Accent used as text (≥ 7.6:1)                                 |
-| success-text       | `#5EEAD4`             | `#134E4A`             | Ready / Parda states                                          |
-| danger fill / deep | `#DC2626` / `#991B1B` | same                  | Hazard banner (white text 8.3:1 on deep)                      |
-| danger-text        | `#FCA5A5`             | `#991B1B`             | Hazard copy on neutral surfaces                               |
-| info-text          | `#93C5FD`             | `#1E40AF`             | Informational banners                                         |
+| Token               | Value                     | Use                                                                   |
+| ------------------- | ------------------------- | --------------------------------------------------------------------- |
+| ground              | `#E6E6E3` + 16px dot grid | Page                                                                  |
+| card                | `#F4F4F1`                 | Raised cards (inset highlight + soft drop shadow)                     |
+| recess              | `#E0E0DD`                 | Segmented tracks, input pill, metric pills                            |
+| raised              | `#FCFCFA`                 | Selected segment, light discs                                         |
+| ink                 | `#111111`                 | Primary text (≥ 13.2:1)                                               |
+| ink-2               | `#3A3A38`                 | Secondary text (≥ 8.0:1; the canvas's `#5A5A57` darkened to meet AAA) |
+| screen              | `#0E0E0E` + 14px dot grid | Camera screen, mic meter, dark discs                                  |
+| screen-text / muted | `#EDEDED` / `#BDBDBD`     | Text on the dark screen (12.9:1 / 8.1:1)                              |
+| red                 | `#D71921`                 | Dots, glows, outlines (never small text)                              |
+| red-strong          | `#A51217`                 | Fills with white text (7.8:1), large red text                         |
+| red-text            | `#7F0E12`                 | Small red text on light surfaces (7.4:1)                              |
 
-High contrast replaces surfaces with pure black, borders with white and accent text with
-`#FFE500`.
+### Type, shape, motion
 
-### Type, spacing, shape, motion
-
-- **Fonts:** Inter for UI; Noto Sans Devanagari and Noto Sans Gujarati for Indic text (Google
-  Fonts, `display=swap`, system fallbacks). Indic spans carry `lang` and are never uppercased
-  or letter-spaced.
-- **Type scale:** 12 / 14 / 16 / 20 / 24 / 32 / 40. Body ≥ 16px; the spoken answer is the hero
-  at 28–34px; 14px only for metadata and badges.
-- **Spacing:** 4 / 8 / 12 / 16 / 24 / 32 / 48. Desktop gutters 24px.
-- **Radius:** 8 / 12 / 16 / 24 / pill.
-- **Elevation:** e1 (cards), e2 (raised), e3 (sheets/toasts).
-- **Motion:** 120 / 200 / 320 ms with `cubic-bezier(0.2, 0.8, 0.2, 1)`. Waveform while hearing,
-  pulse while speaking, zone highlight, curtain slide. Hazard animation stays under 3
-  alternations per second. `prefers-reduced-motion` disables all of it.
-- **Focus:** one 3px ring on every interactive element.
+- **Doto** (dot-matrix) for the wordmark, headings, the question and big states; **Space
+  Mono** uppercase labels with 1.5–2px tracking; **Space Grotesk** for body and answers; Noto
+  Sans Devanagari/Gujarati for Indic text (never uppercased).
+- **Radii:** pill header 999px, cards 24–34px, tiles 22px, screen 26px.
+- **Motion:** floating discs, blinking status dots, tile lift on hover, dot-matrix mic meter,
+  fading Parda curtain; hazard flashes stay under 3 per second; everything is disabled by
+  `prefers-reduced-motion`.
+- **Focus:** a 2px ink ring on every interactive element (the Ask pill rings the whole field).
 
 ## Layout
 

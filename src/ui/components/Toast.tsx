@@ -1,47 +1,47 @@
-import type { ComponentType } from 'react';
 import type { ToastMessage } from '../types';
-import { AlertIcon, CheckIcon, SparklesIcon, type IconProps } from './icons';
 
 export interface ToastProps {
   toast: ToastMessage | null;
   onDismiss: () => void;
 }
 
-const TONE: Record<ToastMessage['tone'], { Icon: ComponentType<IconProps>; color: string }> = {
-  info: { Icon: SparklesIcon, color: 'text-info-text' },
-  success: { Icon: CheckIcon, color: 'text-success-text' },
-  warning: { Icon: AlertIcon, color: 'text-accent-text' },
-  danger: { Icon: AlertIcon, color: 'text-danger-text' },
+/** Status dot per tone (decorative; the text carries the meaning). */
+const DOT: Record<ToastMessage['tone'], string> = {
+  info: 'bg-ink',
+  success: 'bg-ok',
+  warning: 'bg-ink',
+  danger: 'bg-red',
 };
 
 /**
- * Bottom-centre floating toast, above the phone action bar. The live region wrapper is
- * always mounted so screen readers announce new messages; the card fades/slides in via
- * @starting-style (zeroed by the global reduced-motion rule).
+ * Bottom-centre raised pill, above the phone action bar. The live region wrapper is always
+ * mounted so screen readers announce new messages; the pill slides in via @starting-style
+ * (zeroed by the global reduced-motion rule).
  */
 export function Toast({ toast, onDismiss }: ToastProps) {
-  const tone = toast ? TONE[toast.tone] : null;
-
   return (
     <div
       role="status"
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 bottom-[calc(112px+var(--dv-safe-bottom))] z-50 flex justify-center px-4 lg:bottom-6"
     >
-      {toast && tone && (
+      {toast && (
         <div
           key={toast.id}
-          className="dv-sheet pointer-events-auto flex w-full max-w-[440px] items-center gap-3 rounded-lg py-1.5 pr-1.5 pl-4 transition-[opacity,translate] duration-[var(--dv-dur-slow)] ease-dv starting:translate-y-3 starting:opacity-0"
+          className="dv-card pointer-events-auto flex max-w-[480px] items-center gap-3 rounded-full py-1.5 pr-1.5 pl-5 transition-[opacity,translate] duration-300 ease-dv starting:translate-y-3 starting:opacity-0"
         >
-          <span className={`shrink-0 ${tone.color}`}>
-            <tone.Icon size={22} />
-          </span>
-          <p className="text-fg min-w-0 flex-1 py-2 text-base font-medium">{toast.text}</p>
+          <span
+            aria-hidden="true"
+            className={`size-[7px] shrink-0 rounded-full ${DOT[toast.tone]}`}
+          />
+          <p className="m-0 min-w-0 flex-1 py-2 font-mono text-[12px] tracking-[1.5px] text-ink uppercase">
+            {toast.text}
+          </p>
           <button
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss notification"
-            className="text-fg hover:bg-surface-2 flex size-12 shrink-0 items-center justify-center rounded-full text-2xl leading-none"
+            className="dv-disc dv-t flex size-11 shrink-0 items-center justify-center rounded-full border-0 text-[22px] leading-none text-ink"
           >
             <span aria-hidden="true">×</span>
           </button>

@@ -6,6 +6,7 @@ import { DictationField } from './components/DictationField';
 import { EmergencyAlertRegion } from './components/EmergencyAlertRegion';
 import { EvaluatorHUD } from './components/EvaluatorHUD';
 import { HazardBanner } from './components/HazardBanner';
+import { MicMeter } from './components/MicMeter';
 import { Header } from './components/Header';
 import { SettingsSheet } from './components/SettingsSheet';
 import { Sheet } from './components/Sheet';
@@ -225,32 +226,32 @@ export function App() {
       id="app-root"
       data-state={state.systemState}
       data-vision-backend={state.ui.visionBackend ?? ''}
-      className={`bg-bg text-fg min-h-dvh pb-[calc(104px+var(--dv-safe-bottom))] lg:pb-10 ${
+      className={`dv-ground text-ink min-h-dvh px-4 pt-5 pb-[calc(112px+var(--dv-safe-bottom))] sm:px-5 lg:pt-7 lg:pb-12 ${
         emergency ? 'dv-emergency-frame' : ''
       }`}
     >
       <EmergencyAlertRegion active={emergency} message={hazard.dispatchedWarning} />
 
-      <Header
-        curtainEnabled={state.hardware.isCurtainEnabled}
-        onToggleCurtain={actions.toggleCurtain}
-        onOpenSettings={openSettings}
-        speechEngine={state.ui.speechEngine}
-        webSpeechSupported={state.ui.webSpeechSupported}
-        microphoneActive={state.hardware.microphoneActive}
-        onSpeechEngineChange={actions.setSpeechEngine}
-      />
+      <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-[22px]">
+        <Header
+          curtainEnabled={state.hardware.isCurtainEnabled}
+          onToggleCurtain={actions.toggleCurtain}
+          onOpenSettings={openSettings}
+          speechEngine={state.ui.speechEngine}
+          webSpeechSupported={state.ui.webSpeechSupported}
+          microphoneActive={state.hardware.microphoneActive}
+          onSpeechEngineChange={actions.setSpeechEngine}
+        />
 
-      <div className="mx-auto w-full max-w-[1280px] px-4 lg:px-6">
         <HazardBanner
           active={emergency}
           message={hazard.dispatchedWarning}
           hazardClass={hazard.hazardClass}
         />
-        <StatusBanner issues={issues} onDismiss={dismissIssue} />
 
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
-          <section aria-label="Camera" className="lg:col-span-7">
+        {/* Design: camera + mic meter (wide) | status + transcript + test bench (narrow). */}
+        <div className="flex flex-wrap items-start gap-[22px]">
+          <section aria-label="Camera" className="flex min-w-0 flex-[999_1_560px] flex-col gap-3.5">
             <CameraViewport
               videoRef={videoRef}
               curtainEnabled={state.hardware.isCurtainEnabled}
@@ -260,6 +261,8 @@ export function App() {
               initializing={state.systemState === 'STATE_INITIALIZING' && !state.ui.initError}
               onRetryCamera={actions.retryCamera}
               zones={zones}
+              fps={state.hardware.fps}
+              frameMs={state.telemetry.lastFrameProcessingMs}
             >
               <EvaluatorHUD
                 active={state.vision.activeRingBuffer}
@@ -270,20 +273,34 @@ export function App() {
                 telemetry={telemetry}
               />
             </CameraViewport>
+            <MicMeter
+              systemState={state.systemState}
+              interim={state.ui.interimTranscript}
+              mic={state.ui.mic}
+              speechEngine={state.ui.speechEngine}
+              curtainEnabled={state.hardware.isCurtainEnabled}
+            />
           </section>
 
-          <section aria-label="Answer and tools" className="flex flex-col gap-4 lg:col-span-5">
-            <AnswerCard view={answer} />
-            <DictationField
-              inputRef={wisprRef}
-              speechEngine={state.ui.speechEngine}
-              interim={state.ui.interimTranscript}
-            />
+          <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-4">
+            <StatusBanner issues={issues} onDismiss={dismissIssue} />
+            <AnswerCard view={answer}>
+              <DictationField
+                inputRef={wisprRef}
+                speechEngine={state.ui.speechEngine}
+                interim={state.ui.interimTranscript}
+              />
+            </AnswerCard>
             <div className="hidden lg:block">
               <TestBench {...testBenchProps} variant="inline" />
             </div>
-          </section>
+          </div>
         </div>
+
+        <footer className="text-ink-2 flex flex-wrap justify-between gap-2 px-2 pt-1.5 font-mono text-[11px] tracking-[1.5px]">
+          <span>EDGE FIRST · CLOUD ONLY WHEN ASKED</span>
+          <span>HI · GU · EN</span>
+        </footer>
       </div>
 
       <ActionBar
@@ -303,7 +320,7 @@ export function App() {
         open={testsOpen}
         onClose={closeTests}
         title="Test bench"
-        description="Run the same pipelines as speech, without talking."
+        description="Simulate queries without speaking."
       >
         <TestBench {...testBenchProps} variant="sheet" />
       </Sheet>

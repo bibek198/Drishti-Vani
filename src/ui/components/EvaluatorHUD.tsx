@@ -12,7 +12,10 @@ interface EvaluatorHUDProps {
   telemetry: HudTelemetry;
 }
 
-/** Transparent canvas overlay aligned 1:1 with the video frame (normalized coordinates). */
+/**
+ * Transparent canvas overlay aligned 1:1 with the video frame (normalized coordinates).
+ * `telemetry` only feeds `data-tensor-count`; FPS / MS are DOM pills in CameraViewport.
+ */
 export function EvaluatorHUD(props: EvaluatorHUDProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0, dpr: 1 });
@@ -57,8 +60,8 @@ export function EvaluatorHUD(props: EvaluatorHUDProps) {
     // shrinks below 1×, so HUD labels stay ≥ 14 CSS px even on a 360 px phone.
     const cssWidth = size.width / size.dpr;
     const sizeFactor = Math.min(1.25, Math.max(1, cssWidth / 720));
-    renderHud(ctx, hud, decay, Date.now(), telemetry, size.dpr * sizeFactor);
-  }, [size, active, decay, isCurtainActive, isEmergencyAlertActive, hazardTrackId, telemetry]);
+    renderHud(ctx, hud, decay, Date.now(), size.dpr * sizeFactor);
+  }, [size, active, decay, isCurtainActive, isEmergencyAlertActive, hazardTrackId]);
 
   return (
     <canvas

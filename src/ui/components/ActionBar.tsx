@@ -16,11 +16,11 @@ export interface ActionBarProps {
 }
 
 const SIDE_BTN =
-  'flex min-h-12 min-w-[72px] flex-col items-center justify-center gap-1 rounded-lg border px-3 py-1.5 text-[16px] font-semibold transition-colors duration-150 hover:border-line-strong';
-const SIDE_IDLE = 'bg-surface-2 border-line text-fg';
+  'flex min-w-[64px] flex-none cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[20px] border-0 bg-transparent px-1 py-0.5';
+const SIDE_LABEL = 'font-mono text-[11px] leading-none tracking-[1.5px] text-ink';
 
 /**
- * Mobile-only sticky bottom bar: Tests · Ask · Parda, all within thumb reach and above the
+ * Mobile-only raised pill bar: Tests · Ask · Parda, all within thumb reach and above the
  * home indicator. The header owns the canonical curtain switch; this is a quick toggle.
  */
 export function ActionBar({
@@ -33,22 +33,27 @@ export function ActionBar({
   onOpenTests,
 }: ActionBarProps) {
   const unavailable = !webSpeechSupported;
-  const listening = mic.listening;
+  const listening = mic.listening && !unavailable;
 
-  let askLabel = 'Ask';
-  if (unavailable) askLabel = 'Type below';
-  else if (listening) askLabel = 'Listening…';
-  else if (speaking) askLabel = 'Tap to interrupt';
+  let askLabel = 'ASK';
+  if (unavailable) askLabel = 'TYPE BELOW';
+  else if (listening) askLabel = 'LISTENING…';
+  else if (speaking) askLabel = 'TAP TO INTERRUPT';
 
   return (
     <nav
       aria-label="Quick actions"
-      className="dv-sheet fixed inset-x-0 bottom-0 z-30 rounded-none border-x-0 border-b-0 px-4 pt-3 pb-[calc(12px+var(--dv-safe-bottom))] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 px-4 pt-2 pb-[calc(12px+var(--dv-safe-bottom))] lg:hidden"
     >
-      <div className="mx-auto flex max-w-[560px] items-center gap-3">
-        <button type="button" onClick={onOpenTests} className={`${SIDE_BTN} ${SIDE_IDLE}`}>
-          <SparklesIcon size={20} />
-          <span className="leading-none">Tests</span>
+      <div className="dv-card mx-auto flex max-w-[560px] items-center gap-2 rounded-full py-2 pr-3 pl-3">
+        <button type="button" onClick={onOpenTests} className={SIDE_BTN}>
+          <span
+            aria-hidden="true"
+            className="dv-disc dv-t text-ink flex size-[52px] items-center justify-center rounded-full"
+          >
+            <SparklesIcon size={20} />
+          </span>
+          <span className={SIDE_LABEL}>TESTS</span>
         </button>
 
         <button
@@ -61,13 +66,13 @@ export function ActionBar({
             if (unavailable) return;
             onAsk();
           }}
-          className={`flex min-h-16 flex-1 items-center justify-center gap-2.5 rounded-pill px-5 text-[18px] font-bold transition-colors duration-150 ${
+          className={`dv-t flex min-h-[72px] min-w-0 flex-1 items-center justify-center gap-2.5 rounded-full border-0 px-4 font-mono text-[13px] font-bold tracking-[2px] ${
             unavailable
-              ? 'bg-surface-2 text-fg-secondary border-line border'
-              : 'bg-accent text-on-accent shadow-e2'
-          } ${listening && !unavailable ? 'dv-pulse' : ''}`}
+              ? 'dv-recess text-ink cursor-not-allowed'
+              : `dv-disc-dk cursor-pointer ${listening ? 'dv-pulse' : ''}`
+          }`}
         >
-          {listening && !unavailable ? (
+          {listening ? (
             <span aria-hidden="true" className="dv-wave">
               <span />
               <span />
@@ -76,21 +81,24 @@ export function ActionBar({
               <span />
             </span>
           ) : (
-            <MicIcon size={24} />
+            <MicIcon size={22} />
           )}
-          <span>{askLabel}</span>
+          <span className="truncate">{askLabel}</span>
         </button>
 
         <button
           type="button"
           aria-pressed={curtainEnabled}
           onClick={onToggleCurtain}
-          className={`${SIDE_BTN} ${
-            curtainEnabled ? 'bg-success-soft text-success-text border-success-text/40' : SIDE_IDLE
-          }`}
+          className={SIDE_BTN}
         >
-          {curtainEnabled ? <ShieldLockIcon size={20} /> : <ShieldIcon size={20} />}
-          <span className="leading-none">{curtainEnabled ? 'Parda on' : 'Parda'}</span>
+          <span
+            aria-hidden="true"
+            className={`${curtainEnabled ? 'dv-disc-dk' : 'dv-disc text-ink'} dv-t flex size-[52px] items-center justify-center rounded-full`}
+          >
+            {curtainEnabled ? <ShieldLockIcon size={20} /> : <ShieldIcon size={20} />}
+          </span>
+          <span className={SIDE_LABEL}>{curtainEnabled ? 'PARDA ON' : 'PARDA'}</span>
         </button>
       </div>
     </nav>

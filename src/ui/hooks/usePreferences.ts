@@ -34,10 +34,10 @@ export function usePreferences() {
     read(CONTRAST_KEY, ['system', 'high', 'normal'] as const, 'system'),
   );
 
+  // The retro design is a single light theme; the stored theme choice is kept only for
+  // compatibility and no longer changes the page.
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'system') root.removeAttribute('data-theme');
-    else root.setAttribute('data-theme', theme);
+    document.documentElement.removeAttribute('data-theme');
   }, [theme]);
 
   useEffect(() => {
