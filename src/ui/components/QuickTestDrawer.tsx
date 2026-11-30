@@ -92,10 +92,10 @@ export function QuickTestDrawer({ curtainEnabled, onTrigger }: QuickTestDrawerPr
                 const isFlash = flashing === b.actionId;
                 const danger = b.tone === 'danger';
                 const base = danger
-                  ? 'bg-emergency/20 border-emergency text-emergency'
+                  ? 'bg-emergency/20 border-emergency text-emergency-soft'
                   : 'bg-surface-alt border-primary text-text';
                 const flash = danger
-                  ? 'bg-emergency border-emergency text-text'
+                  ? 'bg-emergency-deep border-emergency text-text'
                   : 'bg-primary border-primary text-surface';
                 return (
                   <button

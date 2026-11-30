@@ -13,7 +13,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run --passWithNoTests",
     "check:attribution": "scripts/check-attribution.sh",
-    "verify": "npm run typecheck && npm run lint -- --max-warnings=0 && npm run format:check && npm run test && npm run build && npm run check:attribution"
+    "verify": "npm run typecheck && npm run lint -- --max-warnings=0 && npm run format:check && npm run test && npm run build && npm run check:attribution",
+    "e2e": "node e2e/acceptance.mjs"
   },
   "dependencies": {
     "@tensorflow-models/coco-ssd": "^2.2.3",
@@ -29,12 +30,14 @@
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.3.0",
+    "axe-core": "^4.14.1",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
+    "puppeteer-core": "^23.11.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",

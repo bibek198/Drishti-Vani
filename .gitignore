@@ -6,3 +6,7 @@ dist
 !.env.example
 .DS_Store
 *.log
+
+# e2e
+e2e/.cache
+e2e/artifacts

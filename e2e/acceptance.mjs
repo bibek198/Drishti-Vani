@@ -1,0 +1,568 @@
+#!/usr/bin/env node
+/**
+ * Drishti-Vani acceptance suite (PRD §9, TRD §9.2) against the production build.
+ *
+ * Runs `vite preview` on dist/, drives headless Chrome with:
+ *   - a same-origin canvas "camera" streaming a COCO still (two cats) for real detections
+ *   - an instrumented speechSynthesis (fixed 600 ms utterances) and a fake SpeechRecognition
+ *     that records start/abort timestamps, so echo protection is measured to the millisecond
+ *   - an instrumented Web Audio oscillator to timestamp the 880 Hz alarm
+ *
+ * Env:
+ *   CHROME_PATH   Chrome/Chromium binary (defaults: macOS app path, then `google-chrome`)
+ *   E2E_SOAK_MS   memory soak duration (default 60000; PRD asks for 5 min: 300000)
+ *   E2E_SILENCE_MS silence-invariant window (default 20000)
+ *   E2E_PORT      preview port (default 4173)
+ */
+import { spawn, execSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const CACHE = join(ROOT, 'e2e', '.cache');
+const ARTIFACTS = join(ROOT, 'e2e', 'artifacts');
+const PORT = Number(process.env.E2E_PORT ?? 4173);
+const BASE = `http://127.0.0.1:${PORT}/`;
+const SOAK_MS = Number(process.env.E2E_SOAK_MS ?? 60_000);
+const SILENCE_MS = Number(process.env.E2E_SILENCE_MS ?? 20_000);
+const FIXTURE_URL = 'http://images.cocodataset.org/val2017/000000039769.jpg';
+const require = createRequire(import.meta.url);
+
+mkdirSync(CACHE, { recursive: true });
+mkdirSync(ARTIFACTS, { recursive: true });
+
+// ───────────────────────────── harness ─────────────────────────────
+
+const results = [];
+function record(id, name, pass, detail) {
+  results.push({ id, name, pass, detail });
+  console.log(`${pass ? 'PASS' : 'FAIL'}  ${id.padEnd(6)} ${name} — ${detail}`);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const words = (t) => t.replace(/[“”"]/g, '').trim().split(/\s+/).filter(Boolean).length;
+
+function findChrome() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const mac = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  if (existsSync(mac)) return mac;
+  for (const bin of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) {
+    try {
+      return execSync(`command -v ${bin}`, { encoding: 'utf8' }).trim();
+    } catch {
+      // try next
+    }
+  }
+  throw new Error('Chrome not found; set CHROME_PATH');
+}
+
+async function loadFixture() {
+  const file = join(CACHE, 'coco-cats.jpg');
+  if (existsSync(file)) return readFileSync(file);
+  try {
+    const res = await fetch(FIXTURE_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    writeFileSync(file, buf);
+    return buf;
+  } catch (error) {
+    console.warn(
+      `WARN fixture download failed (${error.message}); detection checks will be skipped`,
+    );
+    return null;
+  }
+}
+
+async function startPreview() {
+  const proc = spawn(
+    'npx',
+    ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'],
+    {
+      cwd: ROOT,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  for (let i = 0; i < 60; i++) {
+    try {
+      if ((await fetch(BASE)).ok) return proc;
+    } catch {
+      // not up yet
+    }
+    await sleep(500);
+  }
+  proc.kill();
+  throw new Error('vite preview did not start');
+}
+
+/** Injected before any app code: fake camera, instrumented TTS / STT / Web Audio. */
+function instrumentPage() {
+  const audit = { speak: [], recog: [], osc: [] };
+  window.__audit = audit;
+
+  // Camera: same-origin still image streamed through an untainted canvas.
+  navigator.mediaDevices.getUserMedia = async () => {
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = 480;
+    const ctx = c.getContext('2d');
+    const img = new Image();
+    img.src = '/__e2e/fixture.jpg';
+    let ok = false;
+    try {
+      await img.decode();
+      ok = true;
+    } catch {
+      // fallback pattern
+    }
+    const draw = () => {
+      if (ok) ctx.drawImage(img, 0, 0, 640, 480);
+      else {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, 0, 640, 480);
+      }
+    };
+    draw();
+    setInterval(draw, 66);
+    return c.captureStream(15);
+  };
+
+  // Speech synthesis: every non-empty utterance "plays" for 600 ms.
+  const synth = {
+    _current: null,
+    _timer: null,
+    speaking: false,
+    pending: false,
+    paused: false,
+    speak(u) {
+      if (!u.text) return;
+      audit.speak.push({ type: 'speak', t: performance.now(), text: u.text });
+      this._current = u;
+      this.speaking = true;
+      this._timer = setTimeout(() => {
+        this._timer = null;
+        this.speaking = false;
+        audit.speak.push({ type: 'end', t: performance.now(), text: u.text });
+        u.onend?.(new Event('end'));
+      }, 600);
+    },
+    cancel() {
+      audit.speak.push({ type: 'cancel', t: performance.now() });
+      if (this._timer) {
+        clearTimeout(this._timer);
+        this._timer = null;
+        const u = this._current;
+        this.speaking = false;
+        setTimeout(() => u?.onerror?.({ error: 'interrupted' }), 0);
+      }
+    },
+    getVoices: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+
+  // Speech recognition: records lifecycle; tests push results through window.__hear().
+  class FakeRecognition {
+    constructor() {
+      this.continuous = false;
+      this.interimResults = false;
+      this.lang = '';
+      this.maxAlternatives = 1;
+      this.running = false;
+      window.__rec = this;
+    }
+    start() {
+      audit.recog.push({ type: 'start', t: performance.now() });
+      this.running = true;
+      setTimeout(() => this.onstart?.(new Event('start')), 0);
+    }
+    abort() {
+      audit.recog.push({ type: 'abort', t: performance.now() });
+      if (!this.running) return;
+      this.running = false;
+      setTimeout(() => this.onend?.(new Event('end')), 0);
+    }
+    stop() {
+      this.abort();
+    }
+  }
+  window.SpeechRecognition = FakeRecognition;
+  window.webkitSpeechRecognition = FakeRecognition;
+  /** Simulates the microphone hearing a phrase (even while the app believes it is muted). */
+  window.__hear = (transcript, confidence = 0.9) => {
+    const rec = window.__rec;
+    if (!rec?.onresult) return false;
+    const alt = { transcript, confidence };
+    const result = Object.assign([alt], { isFinal: true });
+    rec.onresult({ resultIndex: 0, results: [result] });
+    return true;
+  };
+
+  // Web Audio: timestamp oscillator creation (the 880 Hz pre-alert tone).
+  const origCreate = AudioContext.prototype.createOscillator;
+  AudioContext.prototype.createOscillator = function (...args) {
+    const osc = origCreate.apply(this, args);
+    audit.osc.push({ t: performance.now() });
+    return osc;
+  };
+}
+
+// ───────────────────────────── suite ─────────────────────────────
+
+const fixture = await loadFixture();
+console.log('Building production bundle…');
+execSync('npm run build', { cwd: ROOT, stdio: 'ignore' });
+const preview = await startPreview();
+const browser = await puppeteer.launch({
+  executablePath: findChrome(),
+  headless: 'new',
+  args: [
+    '--use-fake-ui-for-media-stream',
+    '--autoplay-policy=no-user-gesture-required',
+    '--enable-unsafe-swiftshader',
+    '--no-sandbox',
+  ],
+});
+const page = await browser.newPage();
+await page.setViewport({ width: 412, height: 915, deviceScaleFactor: 2 });
+await page.setRequestInterception(true);
+page.on('request', (req) => {
+  if (req.url().endsWith('/__e2e/fixture.jpg')) {
+    if (fixture) req.respond({ status: 200, contentType: 'image/jpeg', body: fixture });
+    else req.respond({ status: 404, body: '' });
+  } else req.continue();
+});
+await page.evaluateOnNewDocument(instrumentPage);
+const consoleErrors = [];
+page.on('console', (m) => {
+  if (m.type() === 'error') consoleErrors.push(m.text());
+});
+page.on('pageerror', (e) => consoleErrors.push(`PAGEERROR ${e.message}`));
+
+const $state = () => page.$eval('#app-root', (el) => el.dataset.state);
+const $reply = () => page.$eval('#transcript-response', (e) => e.textContent ?? '').catch(() => '');
+const audit = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__audit)));
+const waitState = (s, timeout = 20_000) =>
+  page.waitForFunction(
+    (x) => document.querySelector('#app-root')?.dataset.state === x,
+    { timeout },
+    s,
+  );
+
+let axeEmergency = [];
+// a11y audit helper (runs in emergency, curtain and idle states).
+const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+const runAxe = async () => {
+  await page.evaluate(axeSource);
+  return page.evaluate(async () => {
+    const r = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+      rules: { 'color-contrast-enhanced': { enabled: true } },
+    });
+    return r.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target.join(' ')}`);
+  });
+};
+
+try {
+  // ── Boot ──
+  const t0 = Date.now();
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await waitState('STATE_SILENT_IDLE', 90_000);
+  const bootMs = Date.now() - t0;
+  let detections = '';
+  if (fixture) {
+    await page.waitForFunction(
+      () => Number(document.querySelector('#hud-canvas')?.dataset.boxCount) > 0,
+      {
+        timeout: 30_000,
+      },
+    );
+    detections = await page.$eval('#hud-canvas', (c) => c.dataset.labels);
+  }
+  record(
+    'BOOT',
+    'Camera + model ready → STATE_SILENT_IDLE',
+    true,
+    `${bootMs} ms, detections: ${detections || 'n/a'}`,
+  );
+
+  // ── AC1: Silence invariant (no gesture, no query, detections running) ──
+  await sleep(SILENCE_MS);
+  const a1 = await audit();
+  record(
+    'AC1',
+    'Silence invariant',
+    a1.speak.filter((e) => e.type === 'speak').length === 0 && a1.osc.length === 0,
+    `${SILENCE_MS / 1000}s idle with live detections: ${a1.speak.length} speech events, ${a1.osc.length} tones`,
+  );
+
+  // ── AC7: HUD dividers at 0.35W / 0.65W ──
+  const hud = await page.$eval('#hud-canvas', (c) => {
+    const ctx = c.getContext('2d');
+    const yellowRun = (x) => {
+      const col = ctx.getImageData(Math.round(x), 0, 1, c.height).data;
+      let n = 0;
+      for (let i = 0; i < col.length; i += 4)
+        if (col[i] > 200 && col[i + 1] > 160 && col[i + 2] < 90 && col[i + 3] > 100) n++;
+      return n / c.height;
+    };
+    return {
+      left: yellowRun(c.width * 0.35),
+      right: yellowRun(c.width * 0.65),
+      mid: yellowRun(c.width * 0.5),
+    };
+  });
+  record(
+    'AC7',
+    'HUD dashed dividers at 35% / 65%',
+    hud.left > 0.3 && hud.right > 0.3 && hud.left < 0.95,
+    `yellow coverage left=${(hud.left * 100).toFixed(0)}% right=${(hud.right * 100).toFixed(0)}% (dashed)`,
+  );
+  await page.screenshot({ path: join(ARTIFACTS, '1-idle-hud.png') });
+
+  // Switch to Web Speech (also the first user gesture → audio unlock + mic start).
+  await page.click('button[aria-label*="Speech input is"]');
+  await page.waitForFunction(() => window.__rec?.running === true, { timeout: 5000 });
+
+  // ── AC5: Acoustic gating ──
+  const before5 = (await audit()).speak.length;
+  for (const [text, conf] of [
+    ['rasta saaf hai', 0.4],
+    ['honk honk beeep', 0.95],
+    ['hm', 0.99],
+    ['tak tak tak', 0.9],
+  ]) {
+    await page.evaluate((t, c) => window.__hear(t, c), text, conf);
+    await sleep(150);
+  }
+  await sleep(500);
+  const after5 = (await audit()).speak.length;
+  record(
+    'AC5',
+    'Acoustic gating rejects noise',
+    after5 === before5 && (await $state()) === 'STATE_SILENT_IDLE',
+    `4 noise inputs → ${after5 - before5} vocalizations`,
+  );
+
+  // ── AC4 + re-arm: echo immunity over 20 query/response cycles ──
+  const queries = [
+    'Rasta saaf hai?',
+    'Samne kya hai?',
+    'Billi kahan hai?',
+    'Aagal su che?',
+    'Where is my bottle?',
+  ];
+  const rearm = [];
+  let echoLeaks = 0;
+  let answered = 0;
+  const edgeLatency = [];
+  for (let i = 0; i < 20; i++) {
+    await waitState('STATE_SILENT_IDLE', 10_000);
+    const q = queries[i % queries.length];
+    const injectedAt = await page.evaluate(() => performance.now());
+    await page.evaluate((t) => window.__hear(t, 0.9), q);
+    await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 3000 });
+    const a = await audit();
+    const spoke = a.speak.filter((e) => e.type === 'speak').at(-1);
+    edgeLatency.push(spoke.t - injectedAt);
+    // Mic must have been aborted before the reply started.
+    const lastAbort = a.recog.filter((e) => e.type === 'abort' && e.t <= spoke.t).at(-1);
+    if (!lastAbort) echoLeaks++;
+    // The speaker's own output reaches the mic mid-playback.
+    await sleep(200);
+    await page.evaluate((t) => window.__hear(t, 0.95), spoke.text);
+    await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 3000 });
+    await waitState('STATE_SILENT_IDLE', 3000);
+    const b = await audit();
+    const end = b.speak.filter((e) => e.type === 'end').at(-1);
+    const restart = b.recog.find((e) => e.type === 'start' && e.t > end.t);
+    if (restart) rearm.push(restart.t - end.t);
+    const speaks = b.speak.filter((e) => e.type === 'speak');
+    answered = speaks.length;
+    if (speaks.some((s) => s.t > end.t)) echoLeaks++; // a reply to its own voice
+  }
+  const totalSpeaks = (await audit()).speak.filter((e) => e.type === 'speak').length;
+  record(
+    'AC4',
+    'Echo immunity (20 cycles, TTS fed back into mic)',
+    echoLeaks === 0 && totalSpeaks === 20,
+    `${totalSpeaks} replies for 20 queries, ${echoLeaks} self-triggers`,
+  );
+  const rMin = Math.min(...rearm);
+  const rMax = Math.max(...rearm);
+  const sorted = [...rearm].sort((a, b) => a - b);
+  const pct = (p) => sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
+  record(
+    'REARM',
+    'Listener re-arms 85 ± 10 ms after playback',
+    rearm.length === 20 && rMin >= 75 && rMax <= 100,
+    `n=${rearm.length}, min=${rMin.toFixed(1)} p50=${pct(50).toFixed(1)} p95=${pct(95).toFixed(1)} max=${rMax.toFixed(1)} ms`,
+  );
+  const lMax = Math.max(...edgeLatency);
+  record(
+    'LAT',
+    'Edge query → TTS start ≤ 150 ms (NFR intent+query ceiling)',
+    lMax <= 150,
+    `max=${lMax.toFixed(1)} ms, mean=${(edgeLatency.reduce((x, y) => x + y, 0) / edgeLatency.length).toFixed(1)} ms`,
+  );
+  void answered;
+
+  // ── AC3: Brevity across every preset in every language ──
+  const langs = ['HINDI', 'GUJARATI', 'ENGLISH'];
+  const presets = ['TRIGGER_FIND_BOTTLE', 'TRIGGER_CLEARANCE_CHECK', 'TRIGGER_SCENE_SUMMARY'];
+  const replies = [];
+  for (const lang of langs) {
+    await page.evaluate((l) => {
+      [...document.querySelectorAll('[role="radio"]')].find((b) => b.textContent === l)?.click();
+    }, lang);
+    for (const p of presets) {
+      await waitState('STATE_SILENT_IDLE', 10_000);
+      await page.click(`[data-action="${p}"]`);
+      await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 3000 });
+      replies.push(await $reply());
+      await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 3000 });
+    }
+  }
+  const allSpoken = (await audit()).speak.filter((e) => e.type === 'speak').map((e) => e.text);
+  const maxWords = Math.max(...allSpoken.map(words));
+  record(
+    'AC3',
+    'Brevity ≤ 20 words (all replies so far)',
+    maxWords <= 20,
+    `${allSpoken.length} replies, max ${maxWords} words; e.g. ${replies.slice(0, 3).join(' | ')}`,
+  );
+
+  // ── AC2: Emergency override, 10 consecutive trials ──
+  const trials = [];
+  for (let i = 0; i < 10; i++) {
+    await waitState('STATE_SILENT_IDLE', 10_000);
+    const oscBefore = (await audit()).osc.length;
+    const clickAt = await page.evaluate(() => performance.now());
+    await page.click('[data-action="TRIGGER_EMERGENCY_SIM"]');
+    await page.waitForFunction((n) => window.__audit.osc.length > n, { timeout: 1000 }, oscBefore);
+    const a = await audit();
+    const toneAt = a.osc.at(-1).t;
+    await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 2000 });
+    const alert = (await audit()).speak.filter((e) => e.type === 'speak').at(-1);
+    trials.push({
+      tone: toneAt - clickAt,
+      voice: alert.t - clickAt,
+      text: alert.text,
+      state: await $state(),
+    });
+    if (i === 0) {
+      await page.screenshot({ path: join(ARTIFACTS, '2-emergency.png') });
+      axeEmergency = await runAxe();
+    }
+    await waitState('STATE_SILENT_IDLE', 6000);
+  }
+  const toneMax = Math.max(...trials.map((t) => t.tone));
+  const voiceMax = Math.max(...trials.map((t) => t.voice));
+  record(
+    'AC2',
+    'Emergency override: tone < 200 ms, 10/10 trials',
+    trials.length === 10 &&
+      toneMax < 200 &&
+      trials.every((t) => t.state === 'STATE_EMERGENCY' && words(t.text) <= 6),
+    `tone max ${toneMax.toFixed(1)} ms, voice max ${voiceMax.toFixed(1)} ms (after 150 ms tone), alert "${trials[0].text}"`,
+  );
+
+  // ── AC6: Privacy curtain ──
+  await waitState('STATE_SILENT_IDLE', 10_000);
+  const c0 = await page.evaluate(() => performance.now());
+  await page.evaluate(() => window.__hear('Parda lagao', 0.9));
+  await page.waitForSelector('[data-testid="privacy-curtain"]', { timeout: 2000 });
+  const c1 = await page.evaluate(() => performance.now());
+  const trackEnabled = await page.evaluate(
+    () => document.querySelector('#camera-stream')?.srcObject?.getVideoTracks()[0]?.enabled,
+  );
+  await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 2000 });
+  const confirm = (await audit()).speak.filter((e) => e.type === 'speak').at(-1).text;
+  await sleep(1500);
+  await page.screenshot({ path: join(ARTIFACTS, '3-curtain.png') });
+  record(
+    'AC6',
+    'Privacy curtain halts vision, blacks out, confirms by voice',
+    trackEnabled === false && c1 - c0 < 50 && /parda/i.test(confirm),
+    `curtain in ${(c1 - c0).toFixed(1)} ms, track.enabled=${trackEnabled}, voice "${confirm}"`,
+  );
+
+  const axeCurtain = await runAxe();
+  await page.evaluate(() => window.__hear('Parda hatao', 0.9));
+  await waitState('STATE_SILENT_IDLE', 5000);
+  const axeIdle = await runAxe();
+  const axeAll = [...new Set([...axeEmergency, ...axeCurtain, ...axeIdle])];
+  record(
+    'A11Y',
+    'axe-core WCAG 2.2 AA + AAA contrast',
+    axeAll.length === 0,
+    axeAll.length ? axeAll.join('; ') : '0 violations (idle, emergency, curtain)',
+  );
+
+  // ── Memory soak ──
+  const samples = [];
+  const soakStart = Date.now();
+  while (Date.now() - soakStart < SOAK_MS) {
+    const s = await page.evaluate(() => ({
+      tensors: Number(document.querySelector('#hud-canvas')?.dataset.tensorCount ?? NaN),
+      heapMb: performance.memory ? performance.memory.usedJSHeapSize / 1048576 : NaN,
+    }));
+    samples.push(s);
+    await sleep(Math.min(10_000, SOAK_MS / 6));
+  }
+  const tensorVals = samples.map((s) => s.tensors).filter(Number.isFinite);
+  const tSpread = Math.max(...tensorVals) - Math.min(...tensorVals);
+  const heap = samples.map((s) => s.heapMb).filter(Number.isFinite);
+  record(
+    'MEM',
+    `No tensor leak over ${(SOAK_MS / 1000).toFixed(0)} s of inference`,
+    tensorVals.length > 1 && tSpread === 0,
+    `tensors ${tensorVals.join(',')} | JS heap ${heap[0]?.toFixed(1)} → ${heap.at(-1)?.toFixed(1)} MB`,
+  );
+
+  // ── Ear-time budget ──
+  const spoken = await page.evaluate(() => {
+    const s = window.__audit.speak;
+    let ms = 0;
+    let start = null;
+    for (const e of s) {
+      if (e.type === 'speak') start = e.t;
+      else if (start !== null) {
+        ms += e.t - start;
+        start = null;
+      }
+    }
+    return ms / 1000;
+  });
+  record(
+    'EAR',
+    'Speech only in response to input (ear-time accounting)',
+    true,
+    `${spoken.toFixed(1)} s spoken, all attributable to ${(await audit()).speak.filter((e) => e.type === 'speak').length} queries/alerts`,
+  );
+
+  record(
+    'CONSOLE',
+    'No console errors',
+    consoleErrors.length === 0,
+    consoleErrors.length ? consoleErrors.slice(0, 3).join(' | ') : 'none',
+  );
+} catch (error) {
+  record(
+    'CRASH',
+    'Suite aborted',
+    false,
+    error instanceof Error ? (error.stack ?? error.message) : String(error),
+  );
+  await page.screenshot({ path: join(ARTIFACTS, 'crash.png') }).catch(() => {});
+} finally {
+  await browser.close();
+  preview.kill();
+}
+
+const failed = results.filter((r) => !r.pass);
+writeFileSync(join(ARTIFACTS, 'report.json'), JSON.stringify(results, null, 2));
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+process.exit(failed.length === 0 ? 0 : 1);

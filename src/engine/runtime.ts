@@ -190,6 +190,8 @@ export class DrishtiRuntime {
       buffer: this.buffer,
       bus: this.bus,
       luminanceSampler: new LuminanceSampler(),
+      // Keep the main thread free while the mic re-arm timer is pending (85 ± 10 ms budget).
+      shouldDefer: () => this.audio.mutex.getState().rearmTimerId !== null,
       onLuminance: (value) => {
         this.opts.onStatus({ type: 'luminance', value });
       },

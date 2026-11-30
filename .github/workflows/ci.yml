@@ -91,3 +91,29 @@ jobs:
           name: dist
           path: dist
           retention-days: 7
+
+  acceptance:
+    name: Acceptance (headless Chrome, production build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: PRD §9 / TRD §9.2 acceptance suite
+        run: npm run e2e
+
+      - name: Upload acceptance report & screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-report
+          path: e2e/artifacts
+          retention-days: 14

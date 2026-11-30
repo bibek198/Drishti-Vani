@@ -1,36 +1,125 @@
 # Drishti-Vani (दृष्टि-वाणी)
 
-A silence-by-default visual co-pilot for blind and low-vision users in India. On-device object
-detection keeps a short spatial memory and answers spoken questions in ≤ 20 words. It only
-speaks without being asked when a vehicle is closing in fast.
+A silence-by-default visual co-pilot for blind and low-vision users in India.
 
-## Stack
+The phone camera watches silently and keeps a short spatial memory of what it sees. The app
+speaks **only** when asked a question (≤ 20 words, in the language of the question) or when a
+vehicle is closing in fast (880 Hz tone + ≤ 6-word alert). It returns to silence 85 ms after
+every reply.
 
-Vite · React 18 · TypeScript (strict) · Tailwind CSS v4 · TensorFlow.js COCO-SSD · Web Audio ·
-Web Speech · Gemini 1.5 Flash
+- **Voice in:** Wispr Flow desktop dictation, the browser Web Speech API (`hi-IN`), or the
+  evaluator test bench. All three go through one acoustic gate.
+- **Languages:** Hindi, Gujarati and English, in Romanized, Devanagari or Gujarati script,
+  including code-mixed speech.
+- **Vision:** COCO-SSD (lite MobileNet v2) on WebGL at ≤ 4 FPS, entirely on-device.
+- **Cloud (optional):** Gemini Flash for reading currency notes and medicine strips.
 
-## Getting started
+## Quick start
 
 ```bash
 npm install
-cp .env.example .env.local   # add VITE_GEMINI_API_KEY
-npm run dev
+cp .env.example .env.local   # optional: add VITE_GEMINI_API_KEY
+npm run dev                  # http://localhost:5173
 ```
+
+Camera and microphone require a secure context: `localhost` or HTTPS. Browsers block audio
+until the first tap or keypress; Wispr Flow typing counts as a keypress.
+
+| Variable              | Purpose                                                                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_GEMINI_API_KEY` | Enables the cloud inspection path (currency, medicine, "what is this")                                                     |
+| `VITE_GEMINI_MODEL`   | Model override; defaults to `gemini-1.5-flash` per the spec. Set this to a current Flash model if that version is retired. |
+
+Without a key, spatial queries and emergency alerts still work fully on-device. Cloud queries
+reply with a short spoken "cloud unavailable" message.
+
+## Using it
+
+| Say (or tap in the test bench)               | Intent          | Answered by      |
+| -------------------------------------------- | --------------- | ---------------- |
+| _Bottle kahan hai?_ / _Bottle kyan che?_     | Find object     | On-device memory |
+| _Samne kya hai?_ / _What is in front of me?_ | Scene summary   | On-device memory |
+| _Rasta saaf hai?_ / _Is the path clear?_     | Clearance check | On-device memory |
+| _Yeh note kitne ka hai?_ / _Dawa padho_      | Identify item   | Gemini (cloud)   |
+| _Parda lagao_ / _Parda hatao_                | Privacy curtain | Internal command |
+| _Theek hai_, _Okay_                          | Acknowledgement | Silence          |
+
+Speech input: desktops default to the Wispr Flow bridge (a hidden, always-focused input),
+touch devices to Web Speech. Switch with the header badge. Only one runs at a time so a
+question is never answered twice.
 
 ## Scripts
 
-| Script              | Purpose                         |
-| ------------------- | ------------------------------- |
-| `npm run dev`       | Start the dev server            |
-| `npm run build`     | Type-check and production build |
-| `npm run typecheck` | `tsc` with no emit              |
-| `npm run lint`      | ESLint (strict type-checked)    |
-| `npm run format`    | Prettier write                  |
-| `npm run test`      | Vitest                          |
+| Script                      | Purpose                                                          |
+| --------------------------- | ---------------------------------------------------------------- |
+| `npm run dev`               | Dev server                                                       |
+| `npm run build`             | Strict type-check and production build to `dist/`                |
+| `npm run preview`           | Serve `dist/` locally                                            |
+| `npm run test`              | Unit tests (Vitest)                                              |
+| `npm run e2e`               | Acceptance suite in headless Chrome against the production build |
+| `npm run verify`            | Everything CI's verify job runs, locally                         |
+| `npm run check:attribution` | Commit and file attribution policy check                         |
 
-## Layout
+## Verification
 
-- `src/config/constants.ts` holds `DRISHTI_CONFIG`, the immutable thresholds
-- `src/contracts/` holds the domain schemas and the typed event bus
-- `src/engine/{vision,audio,cloud}/` holds the runtime subsystems
-- `src/ui/` holds the accessible interface and the evaluator HUD
+CI runs on every push and pull request to `main`:
+
+1. **policy:** commit message attribution policy and Conventional Commit subjects
+2. **verify:** strict typecheck, lint with zero warnings, Prettier, unit tests, build
+3. **acceptance:** `npm run e2e`, which serves the production build and drives headless Chrome
+   with an instrumented camera, speech synthesis, speech recognition and Web Audio
+
+The acceptance suite maps to PRD §9 and TRD §9.2:
+
+| Check | Criterion                                                                      |
+| ----- | ------------------------------------------------------------------------------ |
+| AC1   | Silence invariant: no speech or tone while idle with live detections           |
+| AC2   | Emergency override: 880 Hz tone < 200 ms, 10 / 10 trials, alert ≤ 6 words      |
+| AC3   | Every reply ≤ 20 words, across all presets in all three languages              |
+| AC4   | Echo immunity: 20 cycles with the app's own speech fed back into the mic       |
+| AC5   | Acoustic gating: low-confidence and anchorless noise produce no reply          |
+| AC6   | Privacy curtain: < 50 ms, video track disabled, confirmed by voice             |
+| AC7   | HUD dividers rendered at 35 % and 65 % of the canvas width                     |
+| REARM | Mic re-arms 85 ± 10 ms after playback                                          |
+| LAT   | Edge query to speech start ≤ 150 ms                                            |
+| A11Y  | axe-core WCAG 2.2 AA plus AAA contrast, in idle, emergency and curtain states  |
+| MEM   | Tensor count flat during continuous inference (`E2E_SOAK_MS=300000` for 5 min) |
+
+Real-device checks that automation cannot cover: actual TTS voices and pronunciation,
+sustained FPS and thermals on a mid-range phone, and live Wispr Flow dictation.
+
+## Deployment
+
+The build is a static site in `dist/`; any static host works.
+
+```bash
+npm run build
+# upload dist/ to the host
+```
+
+- **HTTPS is required** for camera and microphone on anything other than `localhost`.
+- **The model is fetched at runtime** from Google's TF.js model storage on first load, then
+  cached by the browser. The demo device needs network access the first time.
+- **`VITE_*` variables are baked into the public JavaScript bundle.** Anyone who opens the site
+  can read the Gemini key. For a public deployment, restrict the key to your domain in Google
+  Cloud, or deploy without it.
+- For phone demos on a local network, `npm run dev -- --host` serves on your LAN IP. Camera
+  access then needs HTTPS (for example a tunnelling service) because the LAN IP is not a
+  secure context.
+
+## Project layout
+
+```
+src/
+  config/constants.ts      DRISHTI_CONFIG: every threshold from the technical spec
+  contracts/               Domain schemas and the typed event bus
+  engine/
+    audio/                 Acoustic mutex, tone, ingestion bridge, gate, intent router, NLG
+    vision/                Camera, COCO-SSD sentinel, spatial ring buffer, looming maths
+    safety/                Emergency call-out system
+    cloud/                 Gemini client and frame capture
+    queryEngine.ts         Query → intent → edge / cloud / command → speech
+    runtime.ts             Composition root wiring every subsystem
+  ui/                      Accessible UI, state machine reducer, evaluator HUD, test bench
+e2e/acceptance.mjs         Acceptance suite
+```

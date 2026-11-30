@@ -114,3 +114,52 @@ describe('VisionSentinel', () => {
     await expect(sentinel.processFrame(fakeVideo)).resolves.toBe(true);
   });
 });
+
+describe('VisionSentinel scheduling', () => {
+  it('defers new inference while shouldDefer() is true (mic re-arm window)', () => {
+    let defer = true;
+    let rafCb: FrameRequestCallback | null = null;
+    const g = globalThis as unknown as {
+      requestAnimationFrame: (cb: FrameRequestCallback) => number;
+      cancelAnimationFrame: (id: number) => void;
+    };
+    const origRaf = g.requestAnimationFrame;
+    const origCancel = g.cancelAnimationFrame;
+    g.requestAnimationFrame = (cb) => {
+      rafCb = cb;
+      return 1;
+    };
+    g.cancelAnimationFrame = () => undefined;
+    try {
+      let calls = 0;
+      let t = 0;
+      const sentinel = new VisionSentinel({
+        model: {
+          detect: () => {
+            calls++;
+            return new Promise<RawDetection[]>(() => undefined);
+          },
+        },
+        buffer: new SpatialRingBuffer(),
+        clock: () => (t += 300),
+        shouldDefer: () => defer,
+      });
+      sentinel.start(fakeVideo);
+      const tick = () => {
+        const cb = rafCb;
+        rafCb = null;
+        cb?.(0);
+      };
+      tick();
+      tick();
+      expect(calls).toBe(0);
+      defer = false;
+      tick();
+      expect(calls).toBe(1);
+      sentinel.stop();
+    } finally {
+      g.requestAnimationFrame = origRaf;
+      g.cancelAnimationFrame = origCancel;
+    }
+  });
+});

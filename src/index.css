@@ -6,8 +6,14 @@
   --color-border: #334155;
   --color-primary: #facc15;
   --color-text: #ffffff;
-  --color-muted: #94a3b8;
+  /* #94A3B8 is 7.5:1 on surface but only 5.7:1 on surface-alt cards; this passes AAA (≥7:1) on both. */
+  --color-muted: #b4c0d0;
   --color-emergency: #ef4444;
+  /* Readable red text on red-tinted surfaces (9.4:1). */
+  --color-emergency-soft: #fecaca;
+  /* White text on these reds is ≥4.5:1 (AAA for 20px+ bold): #EF4444 itself is only 3.76:1. */
+  --color-emergency-strong: #dc2626;
+  --color-emergency-deep: #b91c1c;
   --color-proximity: #f97316;
   --color-sentinel: #10b981;
   --color-speaking: #06b6d4;
@@ -95,10 +101,10 @@ body {
 }
 @keyframes dv-flash {
   from {
-    background-color: var(--color-emergency);
+    background-color: var(--color-emergency-strong);
   }
   to {
-    background-color: #b91c1c;
+    background-color: var(--color-emergency-deep);
   }
 }
 @keyframes dv-frame {

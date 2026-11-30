@@ -72,6 +72,12 @@ export interface VisionSentinelOptions {
   now?: () => number;
   /** Monotonic clock for scheduling / latency. */
   clock?: () => number;
+  /**
+   * When true, no *new* inference starts this tick (an in-flight one still completes).
+   * Used to keep the main thread free during the acoustic mutex's 85 ms re-arm window,
+   * so the mic re-arm timer is not delayed by a detection pass.
+   */
+  shouldDefer?: () => boolean;
 }
 
 /** HTMLMediaElement.HAVE_CURRENT_DATA (literal so the module loads outside the DOM). */
@@ -215,7 +221,8 @@ export class VisionSentinel {
     if (
       !this.isInferring &&
       !this.suspended &&
-      t - this.lastInferenceStart >= DRISHTI_CONFIG.VISION.INFERENCE_INTERVAL_MS
+      t - this.lastInferenceStart >= DRISHTI_CONFIG.VISION.INFERENCE_INTERVAL_MS &&
+      !(this.opts.shouldDefer?.() ?? false)
     ) {
       void this.processFrame(video);
     }

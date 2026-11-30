@@ -22,7 +22,7 @@ const STYLE: Record<SystemState, string> = {
   STATE_PROCESSING:
     'border-primary bg-surface text-primary shadow-[0_0_18px_rgba(250,204,21,0.45)]',
   STATE_SPEAKING: 'border-speaking bg-speaking/20 text-text',
-  STATE_EMERGENCY: 'border-emergency bg-emergency text-text animate-dv-flash',
+  STATE_EMERGENCY: 'border-emergency bg-emergency-strong text-text animate-dv-flash',
   STATE_CURTAIN: 'border-border bg-border text-primary',
 };
 

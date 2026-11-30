@@ -36,7 +36,7 @@ export function Header({
             onSpeechEngineChange(isWispr ? 'WEB_SPEECH_MOBILE' : 'WISPR_FLOW_DESKTOP');
           }}
           disabled={isWispr && !webSpeechSupported}
-          aria-label={`Speech input: ${isWispr ? 'Wispr Flow desktop dictation' : 'browser Web Speech, Hindi'}. Activate to switch.`}
+          aria-label={`${engineLabel}. Speech input is ${isWispr ? 'Wispr Flow desktop dictation' : 'browser Web Speech in Hindi'}; activate to switch.`}
           className="bg-surface-alt border-border text-text focus-visible:outline-primary min-h-12 rounded-lg border px-3 font-mono text-sm font-bold focus-visible:outline-2 disabled:opacity-60"
         >
           {engineLabel}

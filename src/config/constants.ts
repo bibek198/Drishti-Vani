@@ -74,7 +74,7 @@ export const DRISHTI_CONFIG = {
     COLOR_BORDER: '#334155',
     COLOR_ACCENT: '#FACC15',
     COLOR_TEXT: '#FFFFFF',
-    COLOR_MUTED: '#94A3B8',
+    COLOR_MUTED: '#B4C0D0', // AAA on both surface and surface-alt (spec #94A3B8 is 5.7:1 on cards)
     COLOR_ALERT: '#EF4444',
     COLOR_PROXIMITY: '#F97316',
     COLOR_SENTINEL: '#10B981',
