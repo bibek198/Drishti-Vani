@@ -146,6 +146,16 @@ function instrumentPage() {
     window.__scene = 'cats';
     window.__approachStart = 0;
     const draw = () => {
+      if (window.__scene === 'parked' && carOk) {
+        // Car at 55% size against the LEFT edge: detected (vehicle in view) but small and
+        // off-centre, so the automatic looming / proximity alert must NOT fire on its own.
+        const w = 640 * 0.55;
+        const h = (car.height / car.width) * w;
+        ctx.fillStyle = '#20242c';
+        ctx.fillRect(0, 0, 640, 480);
+        ctx.drawImage(car, 0, (480 - h) / 2, w, h);
+        return;
+      }
       if (window.__scene === 'approach' && carOk) {
         const t = Math.min(1, (performance.now() - window.__approachStart) / 1200);
         const s = 0.4 + 0.6 * t;
@@ -523,19 +533,16 @@ try {
   const refusedSilently = (await audit()).osc.length === oscBeforeRefused;
   let buttonFiredOnCar = null;
   if (carFixture) {
-    // Car parked at full size (no approach): button becomes enabled and runs the real alert.
+    // Car parked small and off-centre: the button must become enabled, and only the button
+    // (not the automatic detector) may raise the alert.
     await page.evaluate(() => {
-      window.__approachStart = performance.now() - 5000;
-      window.__scene = 'approach';
+      window.__scene = 'parked';
     });
     await page.waitForFunction(
       (sel) => document.querySelector(sel)?.getAttribute('aria-disabled') !== 'true',
-      { timeout: 20_000 },
+      { timeout: 30_000 },
       hazardTile,
     );
-    // The parked car may already trip critical proximity; wait for any alert to clear first.
-    await waitState('STATE_SILENT_IDLE', 20_000);
-    await sleep(3200);
     await waitState('STATE_SILENT_IDLE', 20_000);
     const oscBefore = (await audit()).osc.length;
     await page.click(hazardTile);
