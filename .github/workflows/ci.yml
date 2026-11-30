@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    name: Commit & attribution policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine commit range
+        id: range
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "range=${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ github.event.before }}" ] && ! echo "${{ github.event.before }}" | grep -qE '^0+$' \
+               && git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
+            echo "range=${{ github.event.before }}..${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "range=${{ github.sha }}^!" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Zero AI attribution
+        run: scripts/check-attribution.sh "${{ steps.range.outputs.range }}"
+
+      - name: Conventional Commit subjects
+        shell: bash
+        run: |
+          status=0
+          pattern='^(feat|fix|refactor|perf|test|chore|docs|ci|build|style|revert)(\([a-z0-9._-]+\))?!?: .{1,72}$'
+          while IFS= read -r sha; do
+            subject=$(git log -1 --format=%s "$sha")
+            case "$subject" in Merge*) continue ;; esac
+            if ! echo "$subject" | grep -qE "$pattern"; then
+              echo "::error::Commit ${sha:0:7} subject is not a Conventional Commit (<= 72 chars): $subject"
+              status=1
+            fi
+          done < <(git rev-list --no-merges "${{ steps.range.outputs.range }}")
+          exit $status
+
+  verify:
+    name: Typecheck, lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck (strict, no emit)
+        run: npm run typecheck
+
+      - name: Lint (strict type-checked, no-explicit-any)
+        run: npm run lint -- --max-warnings=0
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7

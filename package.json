@@ -11,7 +11,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "check:attribution": "scripts/check-attribution.sh",
+    "verify": "npm run typecheck && npm run lint -- --max-warnings=0 && npm run format:check && npm run test && npm run build && npm run check:attribution"
   },
   "dependencies": {
     "@tensorflow-models/coco-ssd": "^2.2.3",
