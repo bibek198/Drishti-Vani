@@ -51,7 +51,11 @@ export const DRISHTI_CONFIG = {
 
   // Haptic patterns for navigator.vibrate (UI brief §5)
   HAPTICS: {
-    EMERGENCY_ALARM: [200, 100, 200, 100, 300],
+    SYSTEM_READY: [50], // Short subtle confirmation
+    QUERY_CAPTURED: [40, 40, 40], // Double buzz confirming mic capture
+    EMERGENCY_ALARM: [200, 100, 200, 100, 300], // High-intensity urgency pattern
+    PRIVACY_TOGGLE: [150], // Distinct long confirmation
+    ERROR_REJECT: [80, 50, 80], // Rejected deliberate query
   },
 
   // Cloud Multimodal Inspection (Gemini 1.5 Flash)
