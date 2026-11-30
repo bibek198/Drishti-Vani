@@ -1,8 +1,11 @@
 import type {
   AudioMutexState,
+  CloudVLMErrorCode,
   DetectedObjectRecord,
   EmergencyHazardState,
   IntentPayload,
+  LanguageTag,
+  ResolutionPath,
   SimulatorTriggerAction,
   SpeechIngestionEvent,
   SystemState,
@@ -22,6 +25,21 @@ export interface DrishtiEventMap {
   'system:state': { previous: SystemState; next: SystemState };
   'curtain:toggled': { enabled: boolean };
   'simulator:trigger': SimulatorTriggerAction;
+  'query:answered': QueryAnsweredEvent;
+}
+
+/** Outcome of one user query, for the transcript card and latency telemetry. */
+export interface QueryAnsweredEvent {
+  eventId: string;
+  transcript: string;
+  intent: IntentPayload;
+  /** Spoken reply; empty string when the query deliberately produced silence. */
+  response: string;
+  language: LanguageTag;
+  resolutionPath: ResolutionPath;
+  /** Utterance end → reply handed to audio output. */
+  latencyMs: number;
+  cloudError?: CloudVLMErrorCode;
 }
 
 export type DrishtiEventName = keyof DrishtiEventMap;

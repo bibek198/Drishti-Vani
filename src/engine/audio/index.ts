@@ -5,3 +5,5 @@ export * from './brevity';
 export * from './language';
 export * from './speechIngestion';
 export * from './toneGenerator';
+export * from './intentRouter';
+export * from './responseComposer';
