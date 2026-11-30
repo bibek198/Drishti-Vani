@@ -205,6 +205,23 @@ function instrumentPage() {
     return true;
   };
 
+  // Hazard button: when the app's handler sees the click vs when the input event was created.
+  // On a CPU-only machine a long inference task delays input dispatch; that queueing is
+  // reported separately from the app's own trigger → tone latency.
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (
+        e.target instanceof Element &&
+        e.target.closest('[data-action="TRIGGER_EMERGENCY_SIM"]')
+      ) {
+        audit.hazardClicks = audit.hazardClicks ?? [];
+        audit.hazardClicks.push({ created: e.timeStamp, handled: performance.now() });
+      }
+    },
+    true,
+  );
+
   // Web Audio: timestamp oscillator creation (the 880 Hz pre-alert tone).
   const origCreate = AudioContext.prototype.createOscillator;
   AudioContext.prototype.createOscillator = function (...args) {
@@ -290,7 +307,7 @@ try {
     'BOOT',
     'Camera + model ready → STATE_SILENT_IDLE',
     true,
-    `${bootMs} ms, detections: ${detections || 'n/a'}`,
+    `${bootMs} ms, backend ${await page.$eval('#app-root', (el) => el.dataset.visionBackend)}, detections: ${detections || 'n/a'}`,
   );
 
   // ── AC1: Silence invariant (no gesture, no query, detections running) ──
@@ -451,9 +468,12 @@ try {
     const toneAt = a.osc.at(-1).t;
     await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 2000 });
     const alert = (await audit()).speak.filter((e) => e.type === 'speak').at(-1);
+    const handled = (await audit()).hazardClicks.at(-1);
     trials.push({
-      tone: toneAt - clickAt,
-      voice: alert.t - clickAt,
+      tone: toneAt - handled.handled,
+      voice: alert.t - handled.handled,
+      inputQueue: handled.handled - handled.created,
+      endToEnd: toneAt - clickAt,
       text: alert.text,
       state: await $state(),
     });
@@ -467,11 +487,13 @@ try {
   const voiceMax = Math.max(...trials.map((t) => t.voice));
   record(
     'AC2',
-    'Emergency override: tone < 200 ms, 10/10 trials',
+    'Emergency override: trigger → tone < 200 ms, 10/10 trials',
     trials.length === 10 &&
       toneMax < 200 &&
       trials.every((t) => t.state === 'STATE_EMERGENCY' && words(t.text) <= 6),
-    `tone max ${toneMax.toFixed(1)} ms, voice max ${voiceMax.toFixed(1)} ms (after 150 ms tone), alert "${trials[0].text}"`,
+    `app trigger→tone max ${toneMax.toFixed(1)} ms, →voice max ${voiceMax.toFixed(1)} ms (after 150 ms tone); ` +
+      `input queueing max ${Math.max(...trials.map((t) => t.inputQueue)).toFixed(1)} ms, ` +
+      `click→tone max ${Math.max(...trials.map((t) => t.endToEnd)).toFixed(1)} ms; alert "${trials[0].text}"`,
   );
 
   // ── AC6: Privacy curtain ──

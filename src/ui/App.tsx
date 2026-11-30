@@ -27,6 +27,7 @@ export function App() {
     <main
       id="app-root"
       data-state={state.systemState}
+      data-vision-backend={state.ui.visionBackend ?? ''}
       className={`bg-surface text-text mx-auto flex h-dvh max-w-2xl flex-col overflow-hidden pb-3 ${
         emergency ? 'dv-emergency-frame' : ''
       }`}
