@@ -135,6 +135,14 @@ export class DrishtiRuntime {
       this.bus.on('speech:ingested', () => {
         triggerHaptic('QUERY_CAPTURED');
       }),
+      // Evaluator test bench: the same pipelines as speech, never a separate demo path.
+      this.bus.on('simulator:trigger', (action) => {
+        if (action.actionId === 'TRIGGER_EMERGENCY_SIM') {
+          this.emergency.simulate(action.mockDataPayload?.mockLabel ?? 'car');
+        } else {
+          this.audio.ingestion.injectSimulated(action.simulatedTranscript, action.targetLanguage);
+        }
+      }),
       this.bus.on('vision:frame', (frame) => {
         const stats = this.sentinel?.getStats();
         options.onStatus({

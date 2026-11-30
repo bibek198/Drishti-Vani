@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
-import type { LanguageTag } from '../../contracts';
+import type { LanguageTag, SimulatorTriggerAction } from '../../contracts';
 import { SpeechIngestionBridge } from '../../engine/audio/speechIngestion';
 import {
   DrishtiRuntime,
@@ -47,6 +47,7 @@ export interface DrishtiActions {
   setSpeechEngine: (mode: SpeechMode) => void;
   injectQuery: (transcript: string, language?: LanguageTag) => void;
   simulateHazard: () => boolean;
+  triggerSimulator: (action: SimulatorTriggerAction) => void;
 }
 
 export interface DrishtiRuntimeHandle {
@@ -143,9 +144,13 @@ export function useDrishtiRuntime(): DrishtiRuntimeHandle {
 
   const simulateHazard = useCallback(() => runtimeRef.current?.simulateHazard() ?? false, []);
 
+  const triggerSimulator = useCallback((action: SimulatorTriggerAction) => {
+    runtimeRef.current?.bus.emit('simulator:trigger', action);
+  }, []);
+
   const actions = useMemo<DrishtiActions>(
-    () => ({ toggleCurtain, setSpeechEngine, injectQuery, simulateHazard }),
-    [toggleCurtain, setSpeechEngine, injectQuery, simulateHazard],
+    () => ({ toggleCurtain, setSpeechEngine, injectQuery, simulateHazard, triggerSimulator }),
+    [toggleCurtain, setSpeechEngine, injectQuery, simulateHazard, triggerSimulator],
   );
 
   return { state, videoRef, wisprRef, runtimeRef, actions };

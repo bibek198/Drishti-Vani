@@ -95,7 +95,7 @@ export function StatusPill({
   const showUnlockHint = !audioUnlocked && systemState !== 'STATE_INITIALIZING';
 
   return (
-    <section aria-live="polite" aria-atomic="true" className="px-3 pt-3">
+    <section aria-live="polite" aria-atomic="true" className="shrink-0 px-3 pt-3">
       <div
         id="status-pill"
         role="status"

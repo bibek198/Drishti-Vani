@@ -323,6 +323,7 @@ export interface EvaluatorHUDState {
 export type SimulatorActionId =
   | 'TRIGGER_FIND_BOTTLE'
   | 'TRIGGER_CLEARANCE_CHECK'
+  | 'TRIGGER_SCENE_SUMMARY'
   | 'TRIGGER_CURRENCY_CHECK'
   | 'TRIGGER_MEDICINE_OCR'
   | 'TRIGGER_EMERGENCY_SIM'

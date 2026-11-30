@@ -1,7 +1,10 @@
+import { useMemo } from 'react';
 import { CameraViewport } from './components/CameraViewport';
 import { EmergencyAlertRegion } from './components/EmergencyAlertRegion';
+import { EvaluatorHUD } from './components/EvaluatorHUD';
 import { Header } from './components/Header';
 import { StatusPill } from './components/StatusPill';
+import { QuickTestDrawer } from './components/QuickTestDrawer';
 import { TranscriptCard } from './components/TranscriptCard';
 import { WisprInput } from './components/WisprInput';
 import { useDrishtiRuntime } from './hooks/useDrishtiRuntime';
@@ -10,6 +13,15 @@ import { useDrishtiRuntime } from './hooks/useDrishtiRuntime';
 export function App() {
   const { state, videoRef, wisprRef, actions } = useDrishtiRuntime();
   const emergency = state.systemState === 'STATE_EMERGENCY';
+  const hazard = state.vision.emergencyHazard;
+  const hazardTrackId = hazard.isHazardActive ? (hazard.loomingVector?.trackId ?? null) : null;
+  const { fps } = state.hardware;
+  const { lastFrameProcessingMs } = state.telemetry;
+  const { tensorCount, visionBackend } = state.ui;
+  const telemetry = useMemo(
+    () => ({ fps, frameMs: lastFrameProcessingMs, tensors: tensorCount, backend: visionBackend }),
+    [fps, lastFrameProcessingMs, tensorCount, visionBackend],
+  );
 
   return (
     <main
@@ -42,7 +54,17 @@ export function App() {
         videoRef={videoRef}
         curtainEnabled={state.hardware.isCurtainEnabled}
         cameraActive={state.hardware.cameraActive}
-      />
+        emergency={emergency}
+      >
+        <EvaluatorHUD
+          active={state.vision.activeRingBuffer}
+          decay={state.vision.decayRingBuffer}
+          isCurtainActive={state.hardware.isCurtainEnabled}
+          isEmergencyAlertActive={emergency}
+          hazardTrackId={hazardTrackId}
+          telemetry={telemetry}
+        />
+      </CameraViewport>
       <TranscriptCard
         query={state.audio.lastTranscript}
         response={state.audio.lastResponse}
@@ -50,6 +72,10 @@ export function App() {
         path={state.telemetry.lastResolutionPath}
         systemState={state.systemState}
         cloudError={state.ui.lastCloudError}
+      />
+      <QuickTestDrawer
+        curtainEnabled={state.hardware.isCurtainEnabled}
+        onTrigger={actions.triggerSimulator}
       />
     </main>
   );

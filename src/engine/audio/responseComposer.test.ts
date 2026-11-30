@@ -77,7 +77,7 @@ describe('response composer', () => {
     expect(composeFindResponse('chair', null, 'gu-IN')).toBe('Khurshi nathi dekhatu.');
   });
 
-  it('summarizes the closest three distinct objects', () => {
+  it('summarizes the closest three object groups, counting repeats', () => {
     const scene = [
       rec('bottle', 'RIGHT', 'FAR', 0.02),
       rec('chair', 'CENTER', 'CLOSE', 0.3),
@@ -86,9 +86,18 @@ describe('response composer', () => {
       rec('cup', 'CENTER', 'FAR', 0.01),
     ];
     expect(composeSceneSummary(scene, 'hi-IN', false)).toBe(
-      'Kursi samne paas, ek vyakti baayein, bottle daayein.',
+      'Kursi samne paas, 2 log baayein aur daayein, bottle daayein.',
     );
     expect(composeSceneSummary([], 'en-IN', false)).toBe('Nothing notable in front of you.');
+  });
+
+  it('mentions both of two same-class objects (COCO two-cats scene)', () => {
+    const cats = [rec('cat', 'LEFT', 'CLOSE', 0.3), rec('cat', 'RIGHT', 'CLOSE', 0.28)];
+    expect(composeSceneSummary(cats, 'hi-IN', false)).toBe('2 billi baayein aur daayein paas.');
+    expect(composeSceneSummary(cats, 'en-IN', false)).toBe('2 cats left and right close.');
+    expect(composeSceneSummary(cats, 'gu-IN', false)).toBe(
+      '2 biladi dabi baju ane jamni baju najik.',
+    );
   });
 
   it('keeps every fixed phrase within 20 words in every language', () => {

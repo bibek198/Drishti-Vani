@@ -26,7 +26,7 @@ export function Header({
   return (
     <header
       role="banner"
-      className="border-border flex min-h-12 flex-wrap items-center justify-between gap-2 border-b px-3 py-2"
+      className="border-border flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2"
     >
       <h1 className="text-primary text-xl font-extrabold tracking-wide">DRISHTI-VANI</h1>
       <div className="flex flex-wrap items-center gap-2">

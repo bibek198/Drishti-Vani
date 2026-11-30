@@ -26,7 +26,7 @@ export function TranscriptCard({
 }: TranscriptCardProps) {
   const hasInteraction = query !== '';
   return (
-    <section aria-label="Speech Transcript Card" className="px-3 pt-3">
+    <section aria-label="Speech Transcript Card" className="shrink-0 px-3 pt-3">
       <div className="bg-surface-alt border-border min-h-[110px] rounded-xl border p-4">
         {hasInteraction ? (
           <>

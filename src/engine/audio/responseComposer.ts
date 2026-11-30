@@ -145,15 +145,51 @@ function proximityRank(p: ProximityTier): number {
   return p === 'CLOSE' ? 0 : p === 'MID' ? 1 : 2;
 }
 
-/** Closest first, then larger boxes; one mention per label. */
-function rankForSpeech(records: readonly DetectedObjectRecord[]): DetectedObjectRecord[] {
+interface SceneGroup {
+  label: string;
+  count: number;
+  /** Distinct sectors in order of first (closest) appearance. */
+  sectors: SpatialSector[];
+  closest: ProximityTier;
+}
+
+/** Closest first, then larger boxes; repeated labels are grouped, not dropped. */
+function groupForSpeech(records: readonly DetectedObjectRecord[]): SceneGroup[] {
   const sorted = [...records].sort(
     (a, b) =>
       proximityRank(a.spatial.proximity) - proximityRank(b.spatial.proximity) ||
       b.bbox.areaRatio - a.bbox.areaRatio,
   );
-  const seen = new Set<string>();
-  return sorted.filter((r) => (seen.has(r.label) ? false : (seen.add(r.label), true)));
+  const groups = new Map<string, SceneGroup>();
+  for (const r of sorted) {
+    const g = groups.get(r.label);
+    if (g) {
+      g.count += 1;
+      if (!g.sectors.includes(r.spatial.sector)) g.sectors.push(r.spatial.sector);
+    } else {
+      groups.set(r.label, {
+        label: r.label,
+        count: 1,
+        sectors: [r.spatial.sector],
+        closest: r.spatial.proximity,
+      });
+    }
+  }
+  return [...groups.values()];
+}
+
+const PLURAL_LABELS: PerLang<Readonly<Record<string, string>>> = {
+  'hi-IN': { person: 'log' },
+  'gu-IN': { person: 'loko' },
+  'en-IN': { person: 'people' },
+};
+
+function countedName(label: string, count: number, language: Lang): string {
+  if (count === 1) return localizeLabel(label, language);
+  const plural = PLURAL_LABELS[language][label];
+  if (plural) return `${count} ${plural}`;
+  const name = localizeLabel(label, language);
+  return language === 'en-IN' ? `${count} ${name}s` : `${count} ${name}`;
 }
 
 export function composeSceneSummary(
@@ -161,8 +197,8 @@ export function composeSceneSummary(
   language: Lang,
   isLowLight: boolean,
 ): string {
-  const items = rankForSpeech(active).slice(0, MAX_SCENE_ITEMS);
-  if (items.length === 0) {
+  const groups = groupForSpeech(active).slice(0, MAX_SCENE_ITEMS);
+  if (groups.length === 0) {
     if (isLowLight) return composeLowLightWarning(language);
     const empty: PerLang<string> = {
       'hi-IN': 'Samne kuch khaas nahi dikh raha.',
@@ -173,9 +209,13 @@ export function composeSceneSummary(
   }
 
   const close: PerLang<string> = { 'hi-IN': 'paas', 'gu-IN': 'najik', 'en-IN': 'close' };
-  const phrases = items.map((r) => {
-    const base = `${localizeLabel(r.label, language)} ${SECTOR_SHORT[language][r.spatial.sector]}`;
-    return r.spatial.proximity === 'CLOSE' ? `${base} ${close[language]}` : base;
+  const and: PerLang<string> = { 'hi-IN': 'aur', 'gu-IN': 'ane', 'en-IN': 'and' };
+  const phrases = groups.map((g) => {
+    const where = g.sectors
+      .map((sector) => SECTOR_SHORT[language][sector])
+      .join(` ${and[language]} `);
+    const base = `${countedName(g.label, g.count, language)} ${where}`;
+    return g.closest === 'CLOSE' ? `${base} ${close[language]}` : base;
   });
   return finalize(`${phrases.join(', ')}.`);
 }
