@@ -90,19 +90,32 @@ sustained FPS and thermals on a mid-range phone, and live Wispr Flow dictation.
 
 ## Deployment
 
-The build is a static site in `dist/`; any static host works.
+### GitHub Pages (continuous deployment)
+
+Every push to `main` that passes **policy**, **verify** and **acceptance** is built and deployed
+to GitHub Pages by the same CI workflow: <https://bibek198.github.io/Drishti-Vani/>.
+
+One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
+- The build is served from `/<repo>/`. CI passes that path to Vite through `DRISHTI_BASE_PATH`,
+  and the acceptance job tests the bundle under the same subpath.
+- Pages is HTTPS, which camera and microphone require, so the URL works directly on phones.
+- Optional cloud path: add a repository **secret** `VITE_GEMINI_API_KEY` and, if needed, a
+  repository **variable** `VITE_GEMINI_MODEL`. ⚠️ `VITE_*` values are embedded in the public
+  JavaScript bundle, so anyone can read the key from the deployed site. Use a key restricted to
+  `https://bibek198.github.io/*` in Google Cloud, or leave it unset (the app still answers spatial
+  queries and raises emergency alerts on-device).
+
+### Any static host
 
 ```bash
-npm run build
-# upload dist/ to the host
+DRISHTI_BASE_PATH=/ npm run build   # or the subpath the host serves from
+# upload dist/
 ```
 
 - **HTTPS is required** for camera and microphone on anything other than `localhost`.
 - **The model is fetched at runtime** from Google's TF.js model storage on first load, then
   cached by the browser. The demo device needs network access the first time.
-- **`VITE_*` variables are baked into the public JavaScript bundle.** Anyone who opens the site
-  can read the Gemini key. For a public deployment, restrict the key to your domain in Google
-  Cloud, or deploy without it.
 - For phone demos on a local network, `npm run dev -- --host` serves on your LAN IP. Camera
   access then needs HTTPS (for example a tunnelling service) because the LAN IP is not a
   secure context.

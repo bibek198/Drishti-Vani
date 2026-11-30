@@ -144,6 +144,9 @@ export class DrishtiRuntime {
         }
       }),
       this.bus.on('vision:frame', (frame) => {
+        // UI only: skip the React + HUD repaint while the mic re-arm timer is pending so it
+        // fires on time. Hazard evaluation (a separate subscriber) still sees every frame.
+        if (this.audio.mutex.getState().rearmTimerId !== null) return;
         const stats = this.sentinel?.getStats();
         options.onStatus({
           type: 'vision',

@@ -13,6 +13,7 @@
  *   E2E_SOAK_MS   memory soak duration (default 60000; PRD asks for 5 min: 300000)
  *   E2E_SILENCE_MS silence-invariant window (default 20000)
  *   E2E_PORT      preview port (default 4173)
+ *   DRISHTI_BASE_PATH  serve and test under a subpath, as on GitHub Pages
  */
 import { spawn, execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,7 +26,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = join(ROOT, 'e2e', '.cache');
 const ARTIFACTS = join(ROOT, 'e2e', 'artifacts');
 const PORT = Number(process.env.E2E_PORT ?? 4173);
-const BASE = `http://127.0.0.1:${PORT}/`;
+// DRISHTI_BASE_PATH (e.g. /Drishti-Vani/) tests the build exactly as GitHub Pages serves it.
+const BASE_PATH = `/${(process.env.DRISHTI_BASE_PATH ?? '/').replace(/^\/+|\/+$/g, '')}/`.replace(
+  '//',
+  '/',
+);
+const BASE = `http://127.0.0.1:${PORT}${BASE_PATH}`;
 const SOAK_MS = Number(process.env.E2E_SOAK_MS ?? 60_000);
 const SILENCE_MS = Number(process.env.E2E_SILENCE_MS ?? 20_000);
 const FIXTURE_URL = 'http://images.cocodataset.org/val2017/000000039769.jpg';

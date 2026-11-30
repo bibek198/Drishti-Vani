@@ -108,6 +108,9 @@ jobs:
         run: npm ci
 
       - name: PRD §9 / TRD §9.2 acceptance suite
+        env:
+          # Test the bundle under the same subpath GitHub Pages serves it from.
+          DRISHTI_BASE_PATH: /${{ github.event.repository.name }}/
         run: npm run e2e
 
       - name: Upload acceptance report & screenshots
@@ -117,3 +120,58 @@ jobs:
           name: acceptance-report
           path: e2e/artifacts
           retention-days: 14
+
+  # ───────────── Continuous deployment: GitHub Pages (main only, after every gate passes) ─────────────
+
+  pages-build:
+    name: Build for GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [policy, verify, acceptance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        env:
+          DRISHTI_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          # Optional and PUBLIC once deployed: VITE_* values are embedded in the JS bundle.
+          # Only set this secret with a key restricted to the Pages domain.
+          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
+          VITE_GEMINI_MODEL: ${{ vars.VITE_GEMINI_MODEL }}
+        run: npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  pages-deploy:
+    name: Deploy to GitHub Pages
+    needs: pages-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
