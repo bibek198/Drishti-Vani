@@ -1,4 +1,4 @@
-import { DRISHTI_CONFIG } from '../../config/constants';
+import { DRISHTI_CONFIG, isThreatClass } from '../../config/constants';
 import type {
   DetectedObjectRecord,
   DrishtiEventBus,
@@ -100,40 +100,35 @@ export class EmergencyCalloutSystem {
   }
 
   /**
-   * Evaluator "Simulate Hazard" button: synthesizes a looming car dead ahead and runs the
-   * real dispatch path. Honours the cooldown latch so repeated taps cannot spam the siren.
+   * Evaluator "hazard check" button: only works on a REAL detected vehicle. Fires the alert
+   * on that track (so the HUD highlights the actual box) using its measured area history.
+   * Returns false, and does nothing, if the record is not a whitelisted vehicle, the system
+   * is disabled (privacy curtain) or the cooldown latch is engaged.
    */
-  simulate(label = 'car'): boolean {
+  checkDetectedVehicle(record: DetectedObjectRecord): boolean {
     const now = this.now();
-    if (!this.enabled || this.detector.isCooldownActive(now)) return false;
-    const record: DetectedObjectRecord = {
-      trackId: `sim-${label}-${now}`,
-      label,
-      confidence: 0.95,
-      bbox: {
-        x: 0.3,
-        y: 0.25,
-        width: 0.4,
-        height: 0.6,
-        xCenter: 0.5,
-        yCenter: 0.55,
-        areaRatio: 0.24,
-      },
-      spatial: { sector: 'CENTER', proximity: 'MID', confidence: 0.95 },
-      timestamp: now,
-    };
+    if (!this.enabled || !isThreatClass(record.label)) return false;
+    if (this.detector.isCooldownActive(now)) return false;
+    const history = this.opts.getAreaHistory(record.trackId);
+    const previous = history.at(-2);
+    const current = history.at(-1);
+    const deltaMs = previous && current ? current.timestamp - previous.timestamp : 0;
+    const rate =
+      previous && current && deltaMs > 0
+        ? (current.areaRatio - previous.areaRatio) / (deltaMs / 1000)
+        : 0;
     this.dispatch({
       record,
       trigger: 'LOOMING',
       vector: {
         trackId: record.trackId,
-        label,
-        sector: 'CENTER',
-        previousArea: 0.09,
-        currentArea: 0.24,
-        deltaMs: 500,
-        expansionRatePerSec: 0.3,
-        smoothedExpansionRate: 0.3,
+        label: record.label,
+        sector: record.spatial.sector,
+        previousArea: previous?.areaRatio ?? record.bbox.areaRatio,
+        currentArea: current?.areaRatio ?? record.bbox.areaRatio,
+        deltaMs,
+        expansionRatePerSec: rate,
+        smoothedExpansionRate: rate,
       },
     });
     return true;

@@ -3,11 +3,13 @@ import type {
   CloudVLMErrorCode,
   DetectedObjectRecord,
   EmergencyHazardState,
+  InputMethod,
   IntentPayload,
   LanguageTag,
   ResolutionPath,
   SimulatorTriggerAction,
   SpeechIngestionEvent,
+  SpeechSourceType,
   SystemState,
 } from './schemas';
 
@@ -26,6 +28,27 @@ export interface DrishtiEventMap {
   'curtain:toggled': { enabled: boolean };
   'simulator:trigger': SimulatorTriggerAction;
   'query:answered': QueryAnsweredEvent;
+  /** Live partial text while the user is still speaking / dictating (never routed). */
+  'speech:interim': { transcript: string; source: SpeechSourceType };
+  /** An utterance the gate dropped, so the UI can say "didn't catch a question". */
+  'speech:rejected': {
+    transcript: string;
+    reason: 'LOW_CONFIDENCE' | 'TOO_SHORT' | 'NO_ANCHOR';
+    source: SpeechSourceType;
+    timestamp: number;
+  };
+  /** Browser microphone (Web Speech) lifecycle. */
+  'mic:status': MicStatus;
+}
+
+export type MicMode = 'off' | 'continuous' | 'single';
+
+export interface MicStatus {
+  mode: MicMode;
+  /** Recognition is actually capturing audio right now. */
+  listening: boolean;
+  /** Last fatal or notable recognition error, e.g. 'not-allowed', 'network'. */
+  error: string | null;
 }
 
 /** Outcome of one user query, for the transcript card and latency telemetry. */
@@ -40,6 +63,9 @@ export interface QueryAnsweredEvent {
   /** Utterance end → reply handed to audio output. */
   latencyMs: number;
   cloudError?: CloudVLMErrorCode;
+  /** Where the words came from (Wispr Flow / browser speech / simulator). */
+  source?: SpeechSourceType;
+  inputMethod?: InputMethod;
 }
 
 export type DrishtiEventName = keyof DrishtiEventMap;

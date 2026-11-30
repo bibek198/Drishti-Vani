@@ -1,6 +1,8 @@
 import type {
   DrishtiEventBus,
+  InputMethod,
   LanguageTag,
+  MicMode,
   SpeechIngestionEvent,
   SpeechSourceType,
 } from '../../contracts';
@@ -57,6 +59,20 @@ function defaultCreateRecognition(): SpeechRecognition | null {
   return Ctor ? new Ctor() : null;
 }
 
+/** Wispr Flow inserts whole phrases at once (paste or bulk insert), unlike typing. */
+function isDictationBurst(event: Event): boolean {
+  if (typeof InputEvent === 'undefined' || !(event instanceof InputEvent)) return false;
+  if (
+    event.inputType === 'insertFromPaste' ||
+    event.inputType === 'insertFromDrop' ||
+    event.inputType === 'insertReplacementText'
+  ) {
+    return true;
+  }
+  const words = (event.data ?? '').trim().split(/\s+/u).filter(Boolean);
+  return words.length >= 3;
+}
+
 function generateEventId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -74,7 +90,7 @@ function generateEventId(): string {
  */
 export class SpeechIngestionBridge implements MicrophoneController {
   private readonly bus: DrishtiEventBus;
-  private readonly recognitionLanguage: LanguageTag;
+  private recognitionLanguage: LanguageTag;
   private readonly options: SpeechIngestionBridgeOptions;
   private readonly now: () => number;
 
@@ -84,6 +100,9 @@ export class SpeechIngestionBridge implements MicrophoneController {
   private paused = false;
   private restartTimer: number | null = null;
   private lastAccepted: { cleaned: string; at: number } | null = null;
+  /** One-utterance "tap to ask" session (continuous = false, no auto-restart). */
+  private singleShot = false;
+  private lastMicError: string | null = null;
 
   constructor(options: SpeechIngestionBridgeOptions) {
     this.options = options;
@@ -109,6 +128,7 @@ export class SpeechIngestionBridge implements MicrophoneController {
     source: SpeechSourceType,
     confidence: number,
     languageHint?: LanguageTag,
+    inputMethod?: InputMethod,
   ): SpeechIngestionEvent | null {
     const cleanedTranscript = cleanTranscript(rawTranscript);
     const timestamp = this.now();
@@ -118,8 +138,10 @@ export class SpeechIngestionBridge implements MicrophoneController {
       cleanedTranscript,
       confidence: Math.min(1, Math.max(0, confidence)),
       source,
-      detectedLanguage: languageHint ?? detectLanguage(cleanedTranscript),
+      // Script of the ORIGINAL text is the strongest language signal (cleaning romanises it).
+      detectedLanguage: languageHint ?? detectLanguage(rawTranscript),
       timestamp,
+      ...(inputMethod ? { inputMethod } : {}),
     };
 
     // Late Web Speech results arriving after the mutex aborted the mic are echo risk.
@@ -131,6 +153,14 @@ export class SpeechIngestionBridge implements MicrophoneController {
     const verdict = evaluateAcousticInput(event);
     if (!verdict.valid) {
       this.options.onRejected?.(event, verdict.reason);
+      if (rawTranscript.trim() !== '') {
+        this.bus.emit('speech:rejected', {
+          transcript: rawTranscript.trim(),
+          reason: verdict.reason,
+          source,
+          timestamp,
+        });
+      }
       return null;
     }
 
@@ -148,14 +178,16 @@ export class SpeechIngestionBridge implements MicrophoneController {
 
   /** Evaluator HUD quick-test button. */
   injectSimulated(transcript: string, language?: LanguageTag): SpeechIngestionEvent | null {
-    return this.ingest(transcript, 'EVALUATOR_HUD_SIMULATOR', 1.0, language);
+    return this.ingest(transcript, 'EVALUATOR_HUD_SIMULATOR', 1.0, language, 'SIMULATOR');
   }
 
   // ───────────────────────── Tier 1: Wispr Flow ─────────────────────────
 
   /**
-   * Binds a (visually hidden) text field that receives Wispr Flow OS dictation.
-   * Text commits on Enter, on `change`, or after a short idle window. Returns a detach fn.
+   * Binds the dictation field that receives Wispr Flow OS dictation (or typing).
+   * Text commits on Enter, on `change`, or after a short idle window. Inserts that arrive as
+   * a burst (paste / ≥ 3 words in one input event) are attributed to dictation, which is how
+   * Wispr Flow delivers text. Returns a detach fn.
    */
   attachWisprInput(
     element: HTMLInputElement | HTMLTextAreaElement,
@@ -165,6 +197,7 @@ export class SpeechIngestionBridge implements MicrophoneController {
     const idleCommitMs = options.idleCommitMs ?? WISPR_IDLE_COMMIT_MS;
     let idleTimer: number | null = null;
     let refocusTimer: number | null = null;
+    let dictated = false;
 
     const clearIdle = (): void => {
       if (idleTimer !== null) {
@@ -176,9 +209,17 @@ export class SpeechIngestionBridge implements MicrophoneController {
       clearIdle();
       const text = element.value.trim();
       element.value = '';
-      if (text !== '') this.ingest(text, 'WISPR_FLOW_DESKTOP', WISPR_CONFIDENCE);
+      const method: InputMethod = dictated ? 'DICTATION' : 'TYPED';
+      dictated = false;
+      this.bus.emit('speech:interim', { transcript: '', source: 'WISPR_FLOW_DESKTOP' });
+      if (text !== '') this.ingest(text, 'WISPR_FLOW_DESKTOP', WISPR_CONFIDENCE, undefined, method);
     };
-    const onInput = (): void => {
+    const onInput = (event: Event): void => {
+      if (isDictationBurst(event)) dictated = true;
+      this.bus.emit('speech:interim', {
+        transcript: element.value,
+        source: 'WISPR_FLOW_DESKTOP',
+      });
       clearIdle();
       idleTimer = globalThis.setTimeout(commit, idleCommitMs);
     };
@@ -193,7 +234,10 @@ export class SpeechIngestionBridge implements MicrophoneController {
       if (refocusTimer !== null) globalThis.clearTimeout(refocusTimer);
       refocusTimer = globalThis.setTimeout(() => {
         refocusTimer = null;
-        element.focus({ preventScroll: true });
+        // Only reclaim focus when nothing else took it (e.g. a click on empty space), so
+        // keyboard and screen-reader users can still move to other controls.
+        const active = document.activeElement;
+        if (active === null || active === document.body) element.focus({ preventScroll: true });
       }, 0);
     };
 
@@ -215,19 +259,64 @@ export class SpeechIngestionBridge implements MicrophoneController {
 
   // ───────────────────────── Tier 2: Web Speech ─────────────────────────
 
-  /** Starts continuous hi-IN recognition. Returns false if unsupported. */
+  /** Starts continuous (hands-free) recognition. Returns false if unsupported. */
   startListening(): boolean {
     const recognition = this.ensureRecognition();
     if (!recognition) return false;
+    this.singleShot = false;
+    recognition.continuous = true;
     this.recognitionArmed = true;
+    this.lastMicError = null;
     if (!this.paused) this.safeStart();
+    this.emitMicStatus();
+    return true;
+  }
+
+  /**
+   * Tap-to-ask: one utterance with continuous = false (reliable on Android Chrome), ending
+   * after its final result. No-op returning true if hands-free listening is already running.
+   */
+  startSingleShot(): boolean {
+    const recognition = this.ensureRecognition();
+    if (!recognition) return false;
+    if (this.recognitionArmed && this.recognitionRunning) return true;
+    this.clearRestartTimer();
+    if (this.recognitionRunning) this.safeAbort();
+    this.singleShot = true;
+    this.recognitionArmed = false;
+    this.lastMicError = null;
+    recognition.continuous = false;
+    this.paused = false;
+    this.safeStart();
+    this.emitMicStatus();
     return true;
   }
 
   stopListening(): void {
     this.recognitionArmed = false;
+    this.singleShot = false;
     this.clearRestartTimer();
     this.safeAbort();
+    this.emitMicStatus();
+  }
+
+  /** Switches the recogniser locale (Hindi / Gujarati / English+Hinglish) live. */
+  setRecognitionLanguage(language: LanguageTag): void {
+    if (this.recognitionLanguage === language) return;
+    this.recognitionLanguage = language;
+    if (!this.recognition) return;
+    this.recognition.lang = language;
+    // Restart a running session so the new locale applies (onend re-arms hands-free).
+    if (this.recognitionRunning) this.safeAbort();
+  }
+
+  getRecognitionLanguage(): LanguageTag {
+    return this.recognitionLanguage;
+  }
+
+  getMicMode(): MicMode {
+    if (this.recognitionArmed) return 'continuous';
+    return this.singleShot ? 'single' : 'off';
   }
 
   isListening(): boolean {
@@ -266,7 +355,8 @@ export class SpeechIngestionBridge implements MicrophoneController {
     if (!recognition) return null;
 
     recognition.continuous = true;
-    recognition.interimResults = false;
+    // Interim text is shown live ("hearing…") but never routed; only finals are ingested.
+    recognition.interimResults = true;
     recognition.lang = this.recognitionLanguage;
     recognition.maxAlternatives = 1;
 
@@ -275,28 +365,53 @@ export class SpeechIngestionBridge implements MicrophoneController {
     };
     recognition.onresult = (event) => {
       if (this.paused) return;
+      let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
-        if (!result?.isFinal) continue;
-        const alternative = result[0];
-        if (!alternative) continue;
+        const alternative = result?.[0];
+        if (!result || !alternative) continue;
+        if (!result.isFinal) {
+          interim += alternative.transcript;
+          continue;
+        }
         const confidence =
           alternative.confidence > 0 ? alternative.confidence : UNKNOWN_CONFIDENCE_FALLBACK;
-        this.ingest(alternative.transcript, 'WEB_SPEECH_MOBILE', confidence);
+        this.bus.emit('speech:interim', { transcript: '', source: 'WEB_SPEECH_MOBILE' });
+        this.ingest(alternative.transcript, 'WEB_SPEECH_MOBILE', confidence, undefined, 'SPEECH');
+      }
+      if (interim.trim() !== '') {
+        this.bus.emit('speech:interim', {
+          transcript: interim.trim(),
+          source: 'WEB_SPEECH_MOBILE',
+        });
       }
     };
     recognition.onerror = (event) => {
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         this.recognitionArmed = false;
+        this.singleShot = false;
+        this.lastMicError = event.error;
         this.options.onRecognitionError?.(event.error);
-      } else if (event.error === 'audio-capture' || event.error === 'language-not-supported') {
+      } else if (
+        event.error === 'audio-capture' ||
+        event.error === 'language-not-supported' ||
+        event.error === 'network'
+      ) {
+        this.lastMicError = event.error;
         this.options.onRecognitionError?.(event.error);
       }
-      // 'no-speech', 'aborted', 'network' are transient; onend handles restart.
+      // 'no-speech' and 'aborted' are transient; onend handles restart.
+      this.emitMicStatus();
     };
     recognition.onend = () => {
       this.setRunning(false);
+      if (this.singleShot) {
+        this.singleShot = false;
+        recognition.continuous = true;
+        this.bus.emit('speech:interim', { transcript: '', source: 'WEB_SPEECH_MOBILE' });
+      }
       if (this.recognitionArmed && !this.paused) this.scheduleRestart();
+      this.emitMicStatus();
     };
 
     this.recognition = recognition;
@@ -339,6 +454,16 @@ export class SpeechIngestionBridge implements MicrophoneController {
   private setRunning(running: boolean): void {
     if (this.recognitionRunning === running) return;
     this.recognitionRunning = running;
+    if (running) this.lastMicError = null;
     this.options.onListeningChange?.(running);
+    this.emitMicStatus();
+  }
+
+  private emitMicStatus(): void {
+    this.bus.emit('mic:status', {
+      mode: this.getMicMode(),
+      listening: this.recognitionRunning,
+      error: this.lastMicError,
+    });
   }
 }

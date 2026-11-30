@@ -111,6 +111,9 @@ export interface EmergencyHazardState {
 export type SpeechSourceType =
   'WISPR_FLOW_DESKTOP' | 'WEB_SPEECH_MOBILE' | 'EVALUATOR_HUD_SIMULATOR';
 
+/** How the words were produced (for UI attribution, e.g. "via Wispr Flow"). */
+export type InputMethod = 'DICTATION' | 'TYPED' | 'SPEECH' | 'SIMULATOR';
+
 export interface SpeechIngestionEvent {
   /** Unique ingestion transaction ID */
   eventId: string;
@@ -126,6 +129,8 @@ export interface SpeechIngestionEvent {
   detectedLanguage: LanguageTag;
   /** Timestamp when utterance finished (epoch ms) */
   timestamp: number;
+  /** Optional attribution: Wispr Flow dictation vs typing vs browser speech. */
+  inputMethod?: InputMethod;
 }
 
 export type RecognizedIntentType =

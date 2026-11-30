@@ -42,7 +42,7 @@ describe('language & cleaning', () => {
 
   it('cleans punctuation and danda', () => {
     expect(cleanTranscript('  Bottle KAHAN hai?? ')).toBe('bottle kahan hai');
-    expect(cleanTranscript('रास्ता साफ है।')).toBe('रास्ता साफ है');
+    expect(cleanTranscript('रास्ता साफ है।')).toBe('rasta saf hai');
   });
 });
 
@@ -135,5 +135,111 @@ describe('SpeechIngestionBridge', () => {
   it('reports Web Speech unsupported when no recognizer exists', () => {
     const { bridge } = setup();
     expect(bridge.startListening()).toBe(false);
+  });
+});
+
+class FakeRecognition {
+  continuous = false;
+  interimResults = false;
+  lang = '';
+  maxAlternatives = 1;
+  started = 0;
+  aborted = 0;
+  onstart: (() => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: ((e: { error: string }) => void) | null = null;
+  onresult: ((e: unknown) => void) | null = null;
+  start(): void {
+    this.started++;
+    this.onstart?.();
+  }
+  abort(): void {
+    this.aborted++;
+    this.onend?.();
+  }
+  emit(transcript: string, isFinal: boolean, confidence = 0.9): void {
+    const result = Object.assign([{ transcript, confidence }], { isFinal });
+    this.onresult?.({ resultIndex: 0, results: [result] });
+  }
+}
+
+function setupWithRecognition() {
+  const bus = createEventBus();
+  const rec = new FakeRecognition();
+  const interim: string[] = [];
+  const rejected: string[] = [];
+  const accepted: SpeechIngestionEvent[] = [];
+  const mic: Array<{ mode: string; listening: boolean; error: string | null }> = [];
+  bus.on('speech:interim', (e) => interim.push(e.transcript));
+  bus.on('speech:rejected', (e) => rejected.push(`${e.reason}:${e.transcript}`));
+  bus.on('speech:ingested', (e) => accepted.push(e));
+  bus.on('mic:status', (s) => mic.push(s));
+  const bridge = new SpeechIngestionBridge({
+    bus,
+    recognitionLanguage: 'en-IN',
+    createRecognition: () => rec as unknown as SpeechRecognition,
+  });
+  return { bus, rec, bridge, interim, rejected, accepted, mic };
+}
+
+describe('SpeechIngestionBridge — feedback pipeline', () => {
+  it('shows interim text live and routes only final results', () => {
+    const s = setupWithRecognition();
+    s.bridge.startListening();
+    expect(s.rec.interimResults).toBe(true);
+    s.rec.emit('bottle', false);
+    s.rec.emit('bottle kahan', false);
+    expect(s.accepted).toHaveLength(0);
+    expect(s.interim.at(-1)).toBe('bottle kahan');
+    s.rec.emit('bottle kahan hai', true);
+    expect(s.accepted).toHaveLength(1);
+    expect(s.accepted[0]?.inputMethod).toBe('SPEECH');
+    expect(s.interim.at(-1)).toBe('');
+  });
+
+  it('publishes gate rejections so the UI can say "didn\'t catch a question"', () => {
+    const s = setupWithRecognition();
+    s.bridge.startListening();
+    s.rec.emit('hello there friend', true);
+    s.rec.emit('rasta saaf hai', true, 0.3);
+    expect(s.accepted).toHaveLength(0);
+    expect(s.rejected).toEqual(['NO_ANCHOR:hello there friend', 'LOW_CONFIDENCE:rasta saaf hai']);
+  });
+
+  it('accepts Devanagari transcripts from hi-IN recognition', () => {
+    const s = setupWithRecognition();
+    s.bridge.startListening();
+    s.rec.emit('बॉटल कहां है', true);
+    expect(s.accepted[0]?.cleanedTranscript).toBe('bottle kahan hai');
+    expect(s.accepted[0]?.detectedLanguage).toBe('hi-IN');
+  });
+
+  it('tap-to-ask runs one non-continuous session without auto-restart', () => {
+    const s = setupWithRecognition();
+    expect(s.bridge.startSingleShot()).toBe(true);
+    expect(s.rec.continuous).toBe(false);
+    expect(s.bridge.getMicMode()).toBe('single');
+    s.rec.emit('samne kya hai', true);
+    s.rec.onend?.();
+    expect(s.accepted).toHaveLength(1);
+    expect(s.bridge.getMicMode()).toBe('off');
+    expect(s.rec.continuous).toBe(true);
+    expect(s.rec.started).toBe(1);
+  });
+
+  it('switches recognition language live and restarts a running session', () => {
+    const s = setupWithRecognition();
+    s.bridge.startListening();
+    expect(s.rec.lang).toBe('en-IN');
+    s.bridge.setRecognitionLanguage('gu-IN');
+    expect(s.rec.lang).toBe('gu-IN');
+    expect(s.rec.aborted).toBe(1);
+  });
+
+  it('reports mic errors such as permission denied', () => {
+    const s = setupWithRecognition();
+    s.bridge.startListening();
+    s.rec.onerror?.({ error: 'not-allowed' });
+    expect(s.mic.at(-1)).toMatchObject({ mode: 'off', error: 'not-allowed' });
   });
 });

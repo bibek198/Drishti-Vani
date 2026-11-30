@@ -4,7 +4,9 @@ import {
   type DrishtiEventBus,
   type LanguageTag,
 } from '../contracts';
+import { isThreatClass } from '../config/constants';
 import { createAudioPipeline, type AudioPipeline } from './audio/audioPipeline';
+import { SpeechIngestionBridge } from './audio/speechIngestion';
 import { createGeminiClientFromEnv, type GeminiClient } from './cloud/geminiClient';
 import { captureFrameAsJpeg } from './cloud/frameCapture';
 import { triggerHaptic } from './haptics';
@@ -28,6 +30,8 @@ export type RuntimeStatus =
   | { type: 'luminance'; value: number }
   | { type: 'audio-unlocked' }
   | { type: 'cloud'; configured: boolean }
+  | { type: 'network'; online: boolean }
+  | { type: 'hazard-refused'; reason: 'NO_VEHICLE' | 'COOLDOWN_OR_DISABLED' }
   | {
       type: 'vision';
       active: DetectedObjectRecord[];
@@ -35,10 +39,16 @@ export type RuntimeStatus =
       frameProcessingMs: number;
       fps: number;
       tensorCount: number | null;
+      /** A whitelisted vehicle (car/bus/truck/motorcycle/bicycle) is currently in view. */
+      vehicleInView: boolean;
     };
 
 export interface DrishtiRuntimeOptions {
   speechMode: SpeechMode;
+  /** Web Speech: listen continuously (hands-free) instead of tap-to-ask. */
+  handsFree: boolean;
+  /** Recogniser locale for Web Speech. */
+  voiceLanguage: LanguageTag;
   onStatus: (status: RuntimeStatus) => void;
 }
 
@@ -52,6 +62,29 @@ function getDetector(): Promise<LoadedDetector> {
     throw error;
   });
   return detectorPromise;
+}
+
+/** Touch devices: tap-to-ask (Android continuous recognition is unreliable). Desktop: hands-free. */
+export function defaultHandsFree(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+  return !window.matchMedia('(pointer: coarse)').matches;
+}
+
+/** Hinglish speakers are transcribed most usefully by en-IN on desktop; hi-IN on phones. */
+export function defaultVoiceLanguage(): LanguageTag {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'en-IN';
+  return window.matchMedia('(pointer: coarse)').matches ? 'hi-IN' : 'en-IN';
+}
+
+/** Largest whitelisted vehicle in view, preferring the CENTER corridor. */
+export function nearestVehicle(
+  active: readonly DetectedObjectRecord[],
+): DetectedObjectRecord | null {
+  const vehicles = active.filter((r) => isThreatClass(r.label));
+  if (vehicles.length === 0) return null;
+  const score = (r: DetectedObjectRecord): number =>
+    (r.spatial.sector === 'CENTER' ? 10 : 0) + r.bbox.areaRatio;
+  return vehicles.reduce((a, b) => (score(b) > score(a) ? b : a));
 }
 
 /** Picks the input tier: touch devices use Web Speech, desktops use the Wispr Flow bridge. */
@@ -89,19 +122,27 @@ export class DrishtiRuntime {
   private detector: LoadedDetector | null = null;
   private video: HTMLVideoElement | null = null;
   private speechMode: SpeechMode;
+  private handsFree: boolean;
   private curtain = false;
+  private readonly onOnline = (): void => {
+    this.opts.onStatus({ type: 'network', online: true });
+  };
+  private readonly onOffline = (): void => {
+    this.opts.onStatus({ type: 'network', online: false });
+  };
   private audioUnlocked = false;
   private disposed = false;
 
   constructor(options: DrishtiRuntimeOptions) {
     this.opts = options;
     this.speechMode = options.speechMode;
+    this.handsFree = options.handsFree;
     this.bus = createEventBus();
     this.buffer = new SpatialRingBuffer();
     this.gemini = createGeminiClientFromEnv();
 
     this.audio = createAudioPipeline(this.bus, {
-      recognitionLanguage: 'hi-IN',
+      recognitionLanguage: options.voiceLanguage,
       onListeningChange: (active) => {
         options.onStatus({ type: 'mic', active });
       },
@@ -139,7 +180,7 @@ export class DrishtiRuntime {
       // Evaluator test bench: the same pipelines as speech, never a separate demo path.
       this.bus.on('simulator:trigger', (action) => {
         if (action.actionId === 'TRIGGER_EMERGENCY_SIM') {
-          this.emergency.simulate(action.mockDataPayload?.mockLabel ?? 'car');
+          this.checkVehicleHazard();
         } else {
           this.audio.ingestion.injectSimulated(action.simulatedTranscript, action.targetLanguage);
         }
@@ -156,9 +197,16 @@ export class DrishtiRuntime {
           frameProcessingMs: frame.frameProcessingMs,
           fps: stats?.fps ?? 0,
           tensorCount: this.detector?.getTensorCount() ?? null,
+          vehicleInView: nearestVehicle(this.buffer.getActive(frame.timestamp)) !== null,
         });
       }),
     );
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', this.onOnline);
+      window.addEventListener('offline', this.onOffline);
+      options.onStatus({ type: 'network', online: navigator.onLine });
+    }
 
     this.query.start();
     this.emergency.start();
@@ -190,6 +238,7 @@ export class DrishtiRuntime {
     }
     if (this.isDisposed()) return;
 
+    this.sentinel?.stop();
     this.sentinel = new VisionSentinel({
       model: this.detector.model,
       buffer: this.buffer,
@@ -208,7 +257,15 @@ export class DrishtiRuntime {
     triggerHaptic('SYSTEM_READY');
   }
 
-  /** Binds the hidden, always-focused Wispr Flow dictation field. */
+  /** Re-requests the camera (after a permission change or plugging one in). */
+  async retryCamera(): Promise<void> {
+    const video = this.video;
+    if (!video || this.isDisposed()) return;
+    this.camera.stop();
+    await this.start(video);
+  }
+
+  /** Binds the Wispr Flow dictation field. */
   attachWisprInput(element: HTMLInputElement | HTMLTextAreaElement): () => void {
     return this.audio.ingestion.attachWisprInput(element);
   }
@@ -232,6 +289,32 @@ export class DrishtiRuntime {
   setSpeechMode(mode: SpeechMode): void {
     this.speechMode = mode;
     this.applySpeechMode();
+  }
+
+  setHandsFree(handsFree: boolean): void {
+    this.handsFree = handsFree;
+    this.applySpeechMode();
+  }
+
+  setVoiceLanguage(language: LanguageTag): void {
+    this.audio.ingestion.setRecognitionLanguage(language);
+  }
+
+  /**
+   * Tap-to-ask: interrupts a normal reply (barge-in) and opens one recognition session.
+   * Returns false if the browser has no Web Speech support.
+   */
+  ask(): boolean {
+    this.unlockAudio();
+    if (!SpeechIngestionBridge.isWebSpeechSupported()) return false;
+    const interrupted = this.audio.mutex.bargeIn();
+    const open = (): void => {
+      this.audio.ingestion.startSingleShot();
+    };
+    // Let the cancelled utterance flush before the mic opens (avoids hearing its tail).
+    if (interrupted) globalThis.setTimeout(open, 120);
+    else open();
+    return true;
   }
 
   getSpeechMode(): SpeechMode {
@@ -260,9 +343,19 @@ export class DrishtiRuntime {
     this.audio.ingestion.injectSimulated(transcript, language);
   }
 
-  /** Evaluator test bench: drive the real emergency dispatch path. */
-  simulateHazard(): boolean {
-    return this.emergency.simulate();
+  /**
+   * Evaluator hazard check: runs the alert on the nearest REAL detected vehicle only.
+   * Refuses (and reports why) when no vehicle is in view.
+   */
+  checkVehicleHazard(): boolean {
+    const vehicle = nearestVehicle(this.buffer.getActive());
+    if (!vehicle) {
+      this.opts.onStatus({ type: 'hazard-refused', reason: 'NO_VEHICLE' });
+      return false;
+    }
+    const fired = this.emergency.checkDetectedVehicle(vehicle);
+    if (!fired) this.opts.onStatus({ type: 'hazard-refused', reason: 'COOLDOWN_OR_DISABLED' });
+    return fired;
   }
 
   getVideo(): HTMLVideoElement | null {
@@ -275,6 +368,10 @@ export class DrishtiRuntime {
 
   dispose(): void {
     this.disposed = true;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.onOnline);
+      window.removeEventListener('offline', this.onOffline);
+    }
     this.unsubscribers.forEach((u) => {
       u();
     });
@@ -295,7 +392,8 @@ export class DrishtiRuntime {
 
   private applySpeechMode(): void {
     const ingestion = this.audio.ingestion;
-    if (this.speechMode === 'WEB_SPEECH_MOBILE' && this.audioUnlocked) {
+    // Hands-free only in Web Speech mode; tap-to-ask opens single sessions via ask().
+    if (this.speechMode === 'WEB_SPEECH_MOBILE' && this.handsFree && this.audioUnlocked) {
       if (!ingestion.startListening()) this.opts.onStatus({ type: 'mic', active: false });
     } else {
       ingestion.stopListening();

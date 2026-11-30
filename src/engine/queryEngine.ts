@@ -118,6 +118,8 @@ export class QueryEngine {
       language: intent.language,
       resolutionPath: resolution.path,
       latencyMs,
+      source: event.source,
+      ...(event.inputMethod ? { inputMethod: event.inputMethod } : {}),
       ...(resolution.cloudError ? { cloudError: resolution.cloudError } : {}),
     });
 

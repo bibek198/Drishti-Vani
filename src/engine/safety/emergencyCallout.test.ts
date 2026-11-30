@@ -60,7 +60,7 @@ function setup(language: LanguageTag = 'hi-IN') {
     clock += ms;
     vi.advanceTimersByTime(ms);
   };
-  return { system, frame, advance, calls, vibrations, hazards, order };
+  return { system, frame, advance, calls, vibrations, hazards, order, buffer };
 }
 
 describe('EmergencyCalloutSystem', () => {
@@ -125,24 +125,37 @@ describe('EmergencyCalloutSystem', () => {
     expect(calls[0]?.text).toBe('Ubha raho! Saame gaadi aave che!');
   });
 
-  it('simulate() uses the real dispatch path and honours cooldown', () => {
-    const { system, advance, calls, hazards } = setup('en-IN');
-    expect(system.simulate()).toBe(true);
+  it('hazard check only works on a real detected vehicle and honours cooldown', () => {
+    const { system, frame, advance, calls, hazards, buffer } = setup('en-IN');
+    // Nothing detected: a non-vehicle record is refused.
+    frame([{ class: 'person', score: 0.9, bbox: [200, 100, 100, 200] }], 0);
+    const person = buffer.getActive(0)[0];
+    expect(person && system.checkDetectedVehicle(person)).toBe(false);
+    expect(calls).toHaveLength(0);
+
+    // A real, static car in view: the check fires on that exact track.
+    frame([vehicle('car', 0.1)], 250);
+    const car = buffer.getActive(250).find((r) => r.label === 'car');
+    expect(car).toBeDefined();
+    if (!car) return;
+    expect(system.checkDetectedVehicle(car)).toBe(true);
     expect(calls[0]?.text).toBe('Stop! Vehicle approaching directly ahead!');
-    expect(hazards[0]?.hazardClass).toBe('car');
-    expect(system.simulate()).toBe(false);
+    expect(hazards[0]?.loomingVector?.trackId).toBe(car.trackId);
+    expect(system.checkDetectedVehicle(car)).toBe(false);
     advance(3_000);
-    expect(system.simulate()).toBe(true);
+    expect(system.checkDetectedVehicle(car)).toBe(true);
   });
 
   it('disabled (privacy curtain) evaluates nothing and clears an active hazard', () => {
-    const { system, frame, calls, hazards } = setup();
-    system.simulate();
+    const { system, frame, calls, hazards, buffer } = setup();
+    frame([vehicle('car', 0.1)], 0);
+    const car = buffer.getActive(0).find((r) => r.label === 'car');
+    if (car) system.checkDetectedVehicle(car);
     system.setEnabled(false);
     expect(hazards.at(-1)?.isHazardActive).toBe(false);
     frame([vehicle('car', 0.09)], 100);
     frame([vehicle('car', 0.3)], 350);
     expect(calls).toHaveLength(1);
-    expect(system.simulate()).toBe(false);
+    expect(car && system.checkDetectedVehicle(car)).toBe(false);
   });
 });
