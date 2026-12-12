@@ -20,6 +20,7 @@ import { BrowserGeoSource } from './memory/geo';
 import { MemorySystem } from './memory/memorySystem';
 import { createDefaultMemoryStorage } from './memory/storage';
 import { createDefaultPrivacyGuard, getDefaultFaceRedactor } from './privacy';
+import { cloudConsent } from './privacy/consent';
 import { QueryEngine } from './queryEngine';
 import { EmergencyCalloutSystem, likelyAlertPhrases } from './safety/emergencyCallout';
 import { HazardEngine } from './safety/hazardEngine';
@@ -219,6 +220,8 @@ export class DrishtiRuntime {
       hasLocalVoice,
       store: createCacheStorageClipStore(),
       isOnline: () => typeof navigator === 'undefined' || navigator.onLine,
+      // Reply and alert text is sent to the TTS proxy only after cloud consent.
+      hasConsent: () => cloudConsent.hasConsent(),
     });
     this.audio.mutex.setVoice(this.voice);
     void this.voice.loadCache();
@@ -256,6 +259,10 @@ export class DrishtiRuntime {
     });
 
     this.unsubscribers.push(
+      // Alert clips are fetched only with consent: cache them as soon as it is given.
+      cloudConsent.subscribe(() => {
+        if (cloudConsent.hasConsent()) this.prewarmAlertClips();
+      }),
       this.bus.on('speech:ingested', () => {
         triggerHaptic('QUERY_CAPTURED');
       }),

@@ -54,6 +54,11 @@ export interface CloudVoiceOptions {
   player?: ClipPlayer;
   fetchImpl?: typeof fetch;
   isOnline?: () => boolean;
+  /**
+   * The user agreed to cloud processing. Text goes to the TTS proxy only while this is true;
+   * omitted means allowed (tests, tooling). Clips already cached still play.
+   */
+  hasConsent?: () => boolean;
   /** Reply synthesis budget before falling back to the device voice. */
   replyTimeoutMs?: number;
   createObjectUrl?: (blob: Blob) => string;
@@ -212,7 +217,7 @@ export class CloudVoice implements VoiceOutput {
   }
 
   private canFetch(): boolean {
-    return this.available && (this.opts.isOnline?.() ?? true);
+    return this.available && (this.opts.isOnline?.() ?? true) && (this.opts.hasConsent?.() ?? true);
   }
 
   private async storeAlert(text: string, language: LanguageTag): Promise<void> {

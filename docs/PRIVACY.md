@@ -33,8 +33,12 @@ strip or a sign, the app sends:
   If the face blur cannot run, the picture is **not sent** at all;
 - **your question**, plus a short list of objects nearby, the place name and your last 3 questions.
 
-These go to the Drishti-Vani server, which passes them to Google's Gemini model and returns the
-answer. The server does not store or log pictures or questions, and it tells browsers not to
+If your phone has no voice for your language, the **text of a reply or an alert** (never a
+picture) is also sent, so it can be spoken in a natural voice by Sarvam. Without your consent the
+phone's own voice is used instead.
+
+These go to the Drishti-Vani server, which passes them to Google's Gemini model (or Sarvam, for
+speech) and returns the answer. The server does not store or log pictures or questions, and it tells browsers not to
 cache its answers (`Cache-Control: no-store`).
 
 **Before production:** check Google's Gemini API terms on how request data may be used. The

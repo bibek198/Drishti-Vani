@@ -100,6 +100,27 @@ describe('CloudVoice', () => {
     await v.prewarm([{ text: 'x', language: 'ta-IN' }]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('sends no text to the server without cloud consent, but still plays cached clips', async () => {
+    const store = new MemoryStore();
+    const warm = voice({ store });
+    await warm.v.prewarm([{ text: 'Ruko!', language: 'ta-IN' }]);
+
+    let consent = false;
+    const { v, fetchImpl } = voice({ store, hasConsent: () => consent });
+    await v.loadCache();
+    expect(v.cachedClip('Ruko!', 'ta-IN')).not.toBeNull();
+    expect(v.prefersCloud('ta-IN')).toBe(false);
+    expect(await v.fetchClip('mera chashma kahan hai', 'ta-IN')).toBeNull();
+    await v.prewarm([{ text: 'Ruko! Car!', language: 'ta-IN' }]);
+    v.rememberAlert('Ruko! Bus!', 'ta-IN');
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    consent = true;
+    expect(v.prefersCloud('ta-IN')).toBe(true);
+    expect(await v.fetchClip('a b', 'ta-IN')).not.toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 });
 
 class FakeSynth {

@@ -39,7 +39,8 @@ export function ConsentCard({ consent, language }: ConsentCardProps) {
         <li>
           <strong className="text-ink">Sent only when you ask to read something:</strong> one photo
           with faces blurred, and your question. Drishti Vani keeps neither. Aadhaar, PAN and bank
-          cards are read on the phone and never sent.
+          cards are read on the phone and never sent. If your phone has no voice for your language,
+          the text of a reply is also sent to be spoken aloud.
         </li>
         <li>
           <strong className="text-ink">Change your mind any time:</strong> say “cloud band karo”, or
