@@ -5,8 +5,6 @@ import { MicIcon, ShieldIcon, ShieldLockIcon, SparklesIcon } from './icons';
 export interface ActionBarProps {
   speechEngine: SpeechMode;
   mic: MicStatus;
-  handsFree: boolean;
-  webSpeechSupported: boolean;
   /** True while a reply is being spoken (Ask then interrupts). */
   speaking: boolean;
   onAsk: () => void;
@@ -22,23 +20,24 @@ const SIDE_LABEL = 'font-mono text-[11px] leading-none tracking-[1.5px] text-ink
 /**
  * Mobile-only raised pill bar: Tests · Ask · Parda, all within thumb reach and above the
  * home indicator. The header owns the canonical curtain switch; this is a quick toggle.
+ * Ask readies Wispr Flow (focus, earcon, spoken cue); on Android the volume triple-press does
+ * the same without touching the screen.
  */
 export function ActionBar({
+  speechEngine,
   mic,
-  webSpeechSupported,
   speaking,
   onAsk,
   curtainEnabled,
   onToggleCurtain,
   onOpenTests,
 }: ActionBarProps) {
-  const unavailable = !webSpeechSupported;
-  const listening = mic.listening && !unavailable;
+  const listening = mic.listening;
 
   let askLabel = 'ASK';
-  if (unavailable) askLabel = 'TYPE BELOW';
-  else if (listening) askLabel = 'LISTENING…';
-  else if (speaking) askLabel = 'TAP TO INTERRUPT';
+  if (speaking) askLabel = 'TAP TO INTERRUPT';
+  else if (listening)
+    askLabel = speechEngine === 'WISPR_FLOW_MOBILE' ? 'SPEAK VIA BUBBLE' : 'HOLD WISPR KEY';
 
   return (
     <nav
@@ -58,18 +57,14 @@ export function ActionBar({
 
         <button
           type="button"
-          aria-disabled={unavailable || undefined}
-          aria-label={
-            unavailable ? 'Ask by voice is unavailable in this browser — type below' : undefined
-          }
-          onClick={() => {
-            if (unavailable) return;
-            onAsk();
+          aria-label="Ask: get Wispr Flow ready to listen"
+          // Keep focus in the Wispr dictation field: a focused button would swallow the text.
+          onMouseDown={(event) => {
+            event.preventDefault();
           }}
-          className={`dv-t flex min-h-[72px] min-w-0 flex-1 items-center justify-center gap-2.5 rounded-full border-0 px-4 font-mono text-[13px] font-bold tracking-[2px] ${
-            unavailable
-              ? 'dv-recess text-ink cursor-not-allowed'
-              : `dv-disc-dk cursor-pointer ${listening ? 'dv-pulse' : ''}`
+          onClick={onAsk}
+          className={`dv-t dv-disc-dk flex min-h-[72px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-2.5 rounded-full border-0 px-4 font-mono text-[13px] font-bold tracking-[2px] ${
+            listening ? 'dv-pulse' : ''
           }`}
         >
           {listening ? (

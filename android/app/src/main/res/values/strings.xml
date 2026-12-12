@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Drishti-Vani</string>
+
+    <!-- Notification -->
+    <string name="notif_channel">Drishti running</string>
+    <string name="notif_channel_desc">Shown while Drishti listens for volume-key and earbud triggers.</string>
+    <string name="notif_title">Drishti is on</string>
+    <string name="notif_text">Volume down 3 times: ask. Hold volume down: SOS.</string>
+    <string name="notif_text_long">Volume down 3 times: ask a question. Volume up 3 times: repeat the last answer. Hold volume down for 3 seconds: SOS. Earbud button twice: ask.</string>
+    <string name="notif_stop">Stop Drishti</string>
+
+    <!-- Settings: service -->
+    <string name="heading_service">Drishti service</string>
+    <string name="service_start">Start Drishti</string>
+    <string name="service_stop">Stop Drishti</string>
+    <string name="service_started">Drishti started. Press volume down 3 times to ask.</string>
+    <string name="service_stopped">Drishti stopped.</string>
+    <string name="service_needs_mic">Drishti needs the microphone before it can start.</string>
+    <string name="triggers_help">Volume down 3 times: ask. Volume up 3 times: repeat. Hold volume down 3 seconds: SOS. Earbud button twice: ask. Volume up and down together stays with TalkBack.</string>
+    <string name="camera_switch">Camera hazard detection while running</string>
+
+    <!-- Settings: permissions -->
+    <string name="heading_permissions">Permissions</string>
+    <string name="perm_grant">Allow permissions</string>
+    <string name="perm_open_settings">Open app settings to allow permissions</string>
+    <string name="perm_all_granted">All permissions are allowed.</string>
+    <string name="perm_missing_list">Not yet allowed: %1$s.</string>
+    <string name="perm_still_missing">Still not allowed: %1$s. Features that need them will not work.</string>
+    <string name="perm_dialog_title">Why Drishti asks</string>
+    <string name="perm_dialog_continue">Continue</string>
+    <string name="perm_dialog_later">Not now</string>
+    <string name="perm_label_mic">Microphone</string>
+    <string name="perm_label_camera">Camera</string>
+    <string name="perm_label_location">Location</string>
+    <string name="perm_label_sms">SMS</string>
+    <string name="perm_label_phone">Phone calls</string>
+    <string name="perm_label_notifications">Notifications</string>
+    <string name="perm_label_activity">Physical activity</string>
+    <string name="perm_reason_mic">to keep Drishti running with the screen off. Drishti never records you: Wispr Flow hears your question.</string>
+    <string name="perm_reason_camera">to warn you about vehicles and obstacles, even with the screen off.</string>
+    <string name="perm_reason_location">to put your location in the SOS message. Used only during SOS.</string>
+    <string name="perm_reason_sms">to text your emergency contacts during SOS. Works without mobile data. Drishti sends no other messages.</string>
+    <string name="perm_reason_phone">to call 112 when you say yes during SOS. Never without your yes.</string>
+    <string name="perm_reason_activity">to count your steps, so a parked car you walk towards is called an obstacle, not a moving vehicle.</string>
+    <string name="perm_reason_notifications">to show that Drishti is running, with a Stop button.</string>
+
+    <!-- Settings: contacts -->
+    <string name="heading_contacts">Emergency contacts</string>
+    <string name="contacts_empty">No emergency contacts yet.</string>
+    <string name="contact_add">Add emergency contact</string>
+    <string name="contact_row">%1$s, %2$s</string>
+    <string name="contact_remove">Remove</string>
+    <string name="contact_remove_desc">Remove %1$s</string>
+    <string name="contact_added">%1$s added.</string>
+    <string name="contact_removed">%1$s removed.</string>
+    <string name="contact_add_failed">Could not add. Use a contact with a phone number, at most %1$d contacts.</string>
+    <string name="user_name_label">Your name, sent in the SOS message</string>
+
+    <!-- Settings: language and more -->
+    <string name="heading_language">Language</string>
+    <string name="heading_more">More</string>
+    <string name="test_sos">Test SOS</string>
+    <string name="test_sos_title">Test SOS?</string>
+    <string name="test_sos_message">This sends a real SMS, marked TEST, to your emergency contacts, then asks the 112 question. It will not call 112.</string>
+    <string name="test_sos_confirm">Send test</string>
+    <string name="test_sos_started">Test SOS started.</string>
+    <string name="test_sos_no_contacts">Add an emergency contact first.</string>
+    <string name="a11y_button">Volume keys not working with screen off? Set up backup</string>
+
+    <!-- Accessibility service -->
+    <string name="a11y_service_label">Drishti volume-key triggers</string>
+    <string name="a11y_service_summary">Backup for volume-key triggers when the phone does not deliver them otherwise.</string>
+    <string name="a11y_service_description">Lets Drishti hear volume-key presses on phones that do not deliver them otherwise. It only reacts while Drishti is running, only looks at the volume keys, and never reads your screen, typing or messages. Volume up and down together stays with TalkBack.</string>
+    <string name="a11y_explain_title">Backup for volume keys</string>
+    <string name="a11y_explain_body">Some phones do not tell Drishti about volume-key presses when the screen is off. If pressing volume down 3 times does not start listening, turn on the Drishti accessibility service.\n\nWhat it does: it sees only the volume up and volume down keys, and only while Drishti is running. Three quick presses ask, holding volume down sends SOS, and other presses still change the volume.\n\nWhat it does not do: it never reads your screen, what you type, your messages or passwords. The volume up and down shortcut stays with TalkBack.\n\nNext: in Accessibility settings, open Downloaded apps, then Drishti volume-key triggers, and turn it on.</string>
+    <string name="a11y_open_settings">Open Accessibility settings</string>
+    <string name="a11y_not_now">Not now</string>
+    <string name="ask_hint">Speak with Wispr Flow. Your question appears here.</string>
+</resources>

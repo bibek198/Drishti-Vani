@@ -156,6 +156,21 @@ jobs:
           curl -fsS -o /dev/null "http://localhost:3000$js"
           echo "OK: app shell and bundle $js served on :3000"
 
+      - name: /api reaches the inspection proxy (no key → configured false)
+        run: |
+          for i in $(seq 1 15); do
+            body=$(curl -fsS http://localhost:3000/api/health || true)
+            echo "health: $body"
+            echo "$body" | grep -q '"status":"ok"' && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: The bundle contains no Gemini key or Google endpoint
+        run: |
+          id=$(docker compose ps -q drishti-vani)
+          ! docker exec "$id" grep -rl 'generativelanguage.googleapis.com\|x-goog-api-key' /usr/share/nginx/html
+
       - name: Logs and teardown
         if: always()
         run: |
@@ -188,10 +203,10 @@ jobs:
       - name: Build
         env:
           DRISHTI_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-          # Optional and PUBLIC once deployed: VITE_* values are embedded in the JS bundle.
-          # Only set this secret with a key restricted to the Pages domain.
-          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
-          VITE_GEMINI_MODEL: ${{ vars.VITE_GEMINI_MODEL }}
+          # Pages is static, so there is no /api. Cloud inspection stays off unless the
+          # repository variable VITE_API_BASE_URL points at a deployed proxy (server/).
+          # Never put a Gemini key in a VITE_* value: it would be public in the bundle.
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'off' }}
         run: npm run build
 
       - uses: actions/upload-pages-artifact@v3

@@ -10,7 +10,7 @@ world, not just in a browser tab.
 
 | Item                                         | Why                                                           | Notes                                                                                                                                                    |
 | -------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Android phone + Chrome**                   | Main test device                                              | Web Speech (`hi-IN`) and vibration both work. iPhone Safari has no vibration and less reliable speech recognition. A mid-range phone is the honest test. |
+| **Android phone + Chrome**                   | Main test device                                              | Install Wispr Flow (the only voice input) and turn on its bubble. Vibration works; iPhone Safari has none. A mid-range phone is the honest test.          |
 | **Mac + Chrome + webcam**                    | Desktop / Wispr Flow demo                                     | Run via Docker or `npm run dev`.                                                                                                                         |
 | **Wispr Flow** (installed, signed in)        | Primary voice input on desktop                                | Dictation types into the app's hidden input; no Enter needed.                                                                                            |
 | **One earbud or bone-conduction headphones** | Realistic for a blind user; stops the speaker feeding the mic | The app already blocks its own echo, but this keeps the room quiet.                                                                                      |
@@ -32,10 +32,9 @@ key the cloud buttons say **"key not set"**; that is fine to show.
 1. Open the phone URL in Chrome. Allow **camera** and **microphone**.
 2. Wait for the green **CAMERA ACTIVE • SILENT WATCHING** pill (first load downloads the model;
    later loads are fast). You feel one short buzz.
-3. Tap anywhere once. This enables sound. In the header choose **Web Speech** (on phones it is
-   in the second header row), then tap the big **Ask** button and speak. For continuous
-   listening, open **Settings → Hands-free listening**. Pick **Settings → Voice language**
-   to match how you speak (Hindi, Gujarati, or English + Hinglish).
+3. Tap anywhere once. This enables sound. Tap the big **Ask** button, wait for "Wispr Flow
+   bubble se boliye", and speak through the Wispr Flow bubble. Pick **Settings → Reply
+   language** to match how you speak.
 4. Optional: collapse the **Simulator controls** panel to give the camera more room.
 
 ## 3. Test protocol (run before filming)
@@ -108,7 +107,7 @@ Never test with real traffic or with a blindfolded person near vehicles.
 | Stuck on "INITIALIZING"    | Allow camera in site settings; first load needs internet for the model.                              |
 | "CAMERA NEEDS HTTPS"       | Use the GitHub Pages URL or `localhost`, not a LAN IP.                                               |
 | No sound                   | Tap the screen once; check the phone is not on silent; Bluetooth speaker connected.                  |
-| Badge says WEB SPEECH: OFF | Tap the badge twice (off/on), or reload and allow the microphone.                                    |
-| Answers twice              | Only one input should run: Wispr Flow on desktop, Web Speech on the phone.                           |
+| Says WISPR · PRESS ASK     | The Ask field lost focus: press Ask (or Alt+A) before speaking with Wispr Flow.                      |
+| Nothing after dictating    | Check Wispr Flow is signed in and its bubble/hotkey is on; text must land in the Ask field.          |
 | Low FPS (see HUD strip)    | Close other apps; keep the phone cool; good lighting helps detection.                                |
 | Port 3000 busy (Docker)    | Stop whatever uses it, or change the left side of `ports` in `docker-compose.yml`, e.g. `3100:3000`. |

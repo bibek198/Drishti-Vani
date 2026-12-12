@@ -37,17 +37,18 @@ export interface DrishtiEventMap {
     source: SpeechSourceType;
     timestamp: number;
   };
-  /** Browser microphone (Web Speech) lifecycle. */
+  /** Whether the Wispr Flow dictation field has focus (text will land in the app). */
   'mic:status': MicStatus;
 }
 
-export type MicMode = 'off' | 'continuous' | 'single';
+/** 'wispr': the dictation field is focused and ready for Wispr Flow; 'off' otherwise. */
+export type MicMode = 'off' | 'wispr';
 
 export interface MicStatus {
   mode: MicMode;
-  /** Recognition is actually capturing audio right now. */
+  /** The dictation field has focus. */
   listening: boolean;
-  /** Last fatal or notable recognition error, e.g. 'not-allowed', 'network'. */
+  /** Why input cannot arrive, e.g. 'no-dictation-field'; null when ready or merely unfocused. */
   error: string | null;
 }
 

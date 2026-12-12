@@ -6,25 +6,51 @@ import {
 } from '../contracts';
 import { isThreatClass } from '../config/constants';
 import { createAudioPipeline, type AudioPipeline } from './audio/audioPipeline';
-import { SpeechIngestionBridge } from './audio/speechIngestion';
-import { createGeminiClientFromEnv, type GeminiClient } from './cloud/geminiClient';
-import { captureFrameAsJpeg } from './cloud/frameCapture';
+import { CloudVoice, createCacheStorageClipStore } from './audio/cloudVoice';
+import { wisprCue, wisprNotReady } from './audio/wisprCue';
+import {
+  createGeminiClientFromEnv,
+  getOrCreateDeviceId,
+  resolveApiBaseUrl,
+  type GeminiClient,
+} from './cloud/geminiClient';
+import { captureFrameForUpload } from './cloud/frameCapture';
 import { triggerHaptic } from './haptics';
+import { BrowserGeoSource } from './memory/geo';
+import { MemorySystem } from './memory/memorySystem';
+import { createDefaultMemoryStorage } from './memory/storage';
+import { createDefaultPrivacyGuard, getDefaultFaceRedactor } from './privacy';
 import { QueryEngine } from './queryEngine';
-import { EmergencyCalloutSystem } from './safety/emergencyCallout';
+import { EmergencyCalloutSystem, likelyAlertPhrases } from './safety/emergencyCallout';
+import { HazardEngine } from './safety/hazardEngine';
+import { egoMotion } from './sensors/egoMotion';
+import { MediaSessionTrigger } from './triggers/mediaSessionTrigger';
+import { DeviceHeadingSource } from './sensors/heading';
 import { CameraController, CameraError, type CameraErrorCode } from './vision/camera';
-import { loadCocoSsdDetector, VisionSentinel, type LoadedDetector } from './vision/detector';
+import { DepthEstimator } from './vision/depth/depthEstimator';
+import { isDepthSensingEnabled, subscribeDepthPreference } from './vision/depth/depthSettings';
+import {
+  loadCocoSsdDetector,
+  VisionSentinel,
+  type DetectorKind,
+  type LoadedDetector,
+} from './vision/detector';
+import { probeYoloModel, readDetectorPreference, selectDetector } from './vision/detectorSelection';
+import { setActiveDetectorLabels } from './vision/labels';
 import { LuminanceSampler } from './vision/luminance';
 import { SpatialRingBuffer } from './vision/spatialBuffer';
+import { defaultYoloModelUrls, loadYoloDetector } from './vision/yoloDetector';
+import { resumePerception, ScreenWakeLock } from './wakeLock';
 
-export type SpeechMode = 'WISPR_FLOW_DESKTOP' | 'WEB_SPEECH_MOBILE';
+/** Which Wispr Flow the user has: desktop (hotkey) or mobile (floating bubble). */
+export type SpeechMode = 'WISPR_FLOW_DESKTOP' | 'WISPR_FLOW_MOBILE';
 export type RuntimeErrorCode = CameraErrorCode | 'MODEL_LOAD_FAILED';
 
 /** Status updates that do not travel on the domain event bus. */
 export type RuntimeStatus =
   | { type: 'camera'; active: boolean }
   | { type: 'mic'; active: boolean }
-  | { type: 'ready'; backend: string }
+  | { type: 'ready'; backend: string; detector: DetectorKind }
   | { type: 'error'; code: RuntimeErrorCode }
   | { type: 'curtain'; enabled: boolean }
   | { type: 'luminance'; value: number }
@@ -39,35 +65,48 @@ export type RuntimeStatus =
       frameProcessingMs: number;
       fps: number;
       tensorCount: number | null;
-      /** A whitelisted vehicle (car/bus/truck/motorcycle/bicycle) is currently in view. */
+      /** A whitelisted vehicle (EMERGENCY.THREAT_CLASSES, e.g. car or auto) is in view. */
       vehicleInView: boolean;
     };
 
 export interface DrishtiRuntimeOptions {
   speechMode: SpeechMode;
-  /** Web Speech: listen continuously (hands-free) instead of tap-to-ask. */
-  handsFree: boolean;
-  /** Recogniser locale for Web Speech. */
+  /** Language for spoken cues (Wispr Flow detects the spoken language itself). */
   voiceLanguage: LanguageTag;
   onStatus: (status: RuntimeStatus) => void;
 }
 
+/** The device can speak this language itself (no cloud voice needed for replies). */
+function hasLocalVoice(language: LanguageTag): boolean {
+  if (typeof speechSynthesis === 'undefined') return false;
+  const voices = speechSynthesis.getVoices();
+  // Voices load lazily on some browsers; until then assume only Hindi/English exist.
+  if (voices.length === 0) return language === 'hi-IN' || language === 'en-IN';
+  const want = language.toLowerCase();
+  return voices.some((v) => v.lang.replace('_', '-').toLowerCase() === want);
+}
+
+/** Soft single blip for Ask: unlike the hazard earcons (1 kHz, pulsed). */
+const ASK_EARCON = { frequencyHz: 660, durationMs: 90, pulses: 1 } as const;
+
 const CAMERA_DENIED_TEXT = 'Camera permission nahi mili. Please settings check karein.';
 
 // One model per page: survives React StrictMode double-mounts and runtime restarts.
+// India YOLO when public/models/drishti-yolo/ holds a model (and ?detector= / localStorage
+// 'dv.detector' allow it), COCO-SSD otherwise or if YOLO fails to load or warm up.
 let detectorPromise: Promise<LoadedDetector> | null = null;
 function getDetector(): Promise<LoadedDetector> {
-  detectorPromise ??= loadCocoSsdDetector().catch((error: unknown) => {
+  const urls = defaultYoloModelUrls();
+  detectorPromise ??= selectDetector({
+    preference: readDetectorPreference(),
+    probeYolo: () => probeYoloModel(urls.modelUrl),
+    loadYolo: () => loadYoloDetector(urls),
+    loadCocoSsd: () => loadCocoSsdDetector(),
+  }).catch((error: unknown) => {
     detectorPromise = null;
     throw error;
   });
   return detectorPromise;
-}
-
-/** Touch devices: tap-to-ask (Android continuous recognition is unreliable). Desktop: hands-free. */
-export function defaultHandsFree(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
-  return !window.matchMedia('(pointer: coarse)').matches;
 }
 
 /** Hinglish speakers are transcribed most usefully by en-IN on desktop; hi-IN on phones. */
@@ -87,13 +126,13 @@ export function nearestVehicle(
   return vehicles.reduce((a, b) => (score(b) > score(a) ? b : a));
 }
 
-/** Picks the input tier: touch devices use Web Speech, desktops use the Wispr Flow bridge. */
+/** Touch devices run the Wispr Flow mobile bubble; desktops the Wispr Flow hotkey app. */
 export function defaultSpeechMode(): SpeechMode {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return 'WISPR_FLOW_DESKTOP';
   }
   return window.matchMedia('(pointer: coarse)').matches
-    ? 'WEB_SPEECH_MOBILE'
+    ? 'WISPR_FLOW_MOBILE'
     : 'WISPR_FLOW_DESKTOP';
 }
 
@@ -101,7 +140,7 @@ export function defaultSpeechMode(): SpeechMode {
  * Composition root: owns every engine subsystem and their wiring.
  *
  *   camera → VisionSentinel → SpatialRingBuffer → bus 'vision:frame' → EmergencyCalloutSystem
- *   Wispr / Web Speech / simulator → SpeechIngestionBridge → bus 'speech:ingested' → QueryEngine
+ *   Wispr Flow / simulator → SpeechIngestionBridge → bus 'speech:ingested' → QueryEngine
  *   QueryEngine + EmergencyCalloutSystem → AudioMutexEngine (single audio owner)
  *
  * The runtime never speaks on its own except the one-time camera-permission fallback the
@@ -111,18 +150,36 @@ export class DrishtiRuntime {
   readonly bus: DrishtiEventBus;
   readonly buffer: SpatialRingBuffer;
   readonly audio: AudioPipeline;
+  /** v2 memory: L1 working, L2 place, L3 encrypted long-term, conversation. */
+  readonly memory: MemorySystem;
 
   private readonly opts: DrishtiRuntimeOptions;
   private readonly camera = new CameraController();
   private readonly gemini: GeminiClient;
+  /** Sarvam voices via /api/tts plus the cached alert clips (device voices without a key). */
+  private readonly voice: CloudVoice;
   private readonly emergency: EmergencyCalloutSystem;
   private readonly query: QueryEngine;
   private readonly unsubscribers: Array<() => void> = [];
+  // Screen-off survival: keeps the screen awake and revives camera/audio/vision on return.
+  private readonly wakeLock = new ScreenWakeLock({
+    onResume: () => this.handleResume(),
+  });
+  // Hands-free Ask on the web build: earbud play/pause/next readies Wispr Flow.
+  private readonly mediaTrigger = new MediaSessionTrigger({
+    ask: () => {
+      this.ask();
+    },
+  });
   private sentinel: VisionSentinel | null = null;
+  // Hazard engine owned here so optional depth sensing can plug into it.
+  private readonly hazardEngine = new HazardEngine({ ego: egoMotion });
+  private depth: DepthEstimator | null = null;
+  private unsubscribeDepthPreference: (() => void) | null = null;
   private detector: LoadedDetector | null = null;
   private video: HTMLVideoElement | null = null;
   private speechMode: SpeechMode;
-  private handsFree: boolean;
+  private voiceLanguage: LanguageTag;
   private curtain = false;
   private readonly onOnline = (): void => {
     this.opts.onStatus({ type: 'network', online: true });
@@ -136,41 +193,66 @@ export class DrishtiRuntime {
   constructor(options: DrishtiRuntimeOptions) {
     this.opts = options;
     this.speechMode = options.speechMode;
-    this.handsFree = options.handsFree;
+    this.voiceLanguage = options.voiceLanguage;
     this.bus = createEventBus();
     this.buffer = new SpatialRingBuffer();
     this.gemini = createGeminiClientFromEnv();
+    this.memory = new MemorySystem({
+      heading: new DeviceHeadingSource(),
+      geo: new BrowserGeoSource(),
+      storage: createDefaultMemoryStorage(),
+    });
 
     this.audio = createAudioPipeline(this.bus, {
-      recognitionLanguage: options.voiceLanguage,
       onListeningChange: (active) => {
         options.onStatus({ type: 'mic', active });
       },
-      onRejected: (event, reason) => {
-        // Buzz only for deliberate inputs; street noise on the open mic must stay silent.
-        const deliberate = event.source !== 'WEB_SPEECH_MOBILE';
-        if (deliberate && reason !== 'DUPLICATE' && reason !== 'MUTED')
-          triggerHaptic('ERROR_REJECT');
+      onRejected: (_event, reason) => {
+        // Every Wispr Flow input is deliberate, so a rejected one buzzes.
+        if (reason !== 'DUPLICATE') triggerHaptic('ERROR_REJECT');
       },
     });
+
+    this.voice = new CloudVoice({
+      baseUrl: resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
+      getDeviceId: () => getOrCreateDeviceId(),
+      hasLocalVoice,
+      store: createCacheStorageClipStore(),
+      isOnline: () => typeof navigator === 'undefined' || navigator.onLine,
+    });
+    this.audio.mutex.setVoice(this.voice);
+    void this.voice.loadCache();
 
     this.query = new QueryEngine({
       bus: this.bus,
       memory: this.buffer,
       speech: this.audio.mutex,
       cloud: this.gemini.isConfigured() ? this.gemini : null,
-      captureFrame: () => (this.video ? captureFrameAsJpeg(this.video) : null),
+      // Faces are pixelated on the canvas before JPEG encoding (fails closed, see privacy/).
+      // Reading modes pass { resolution: 'high' } through.
+      captureFrame: (options) =>
+        this.video
+          ? captureFrameForUpload(this.video, options ?? {}, getDefaultFaceRedactor())
+          : null,
+      privacy: createDefaultPrivacyGuard(),
       isCurtainEnabled: () => this.curtain,
       setCurtainEnabled: (enabled) => {
         this.setCurtain(enabled);
       },
+      memorySystem: this.memory,
     });
 
     this.emergency = new EmergencyCalloutSystem({
       bus: this.bus,
       audio: this.audio.mutex,
-      getAreaHistory: (id) => this.buffer.getAreaHistory(id),
       getLanguage: () => this.query.getLastLanguage(),
+      // IMU walking state: closing explained by the user's own steps → OBSTACLE, not vehicle.
+      ego: egoMotion,
+      engine: this.hazardEngine,
+    });
+    egoMotion.attach();
+    this.unsubscribeDepthPreference = subscribeDepthPreference(() => {
+      this.applyDepthSensing();
     });
 
     this.unsubscribers.push(
@@ -221,6 +303,10 @@ export class DrishtiRuntime {
       if (this.isDisposed()) return;
       this.camera.setCurtain(this.curtain);
       this.opts.onStatus({ type: 'camera', active: true });
+      void this.wakeLock.enable();
+      // Memory listens to vision frames; compass + coarse location start with the camera.
+      this.memory.start(this.bus);
+      this.memory.setCurtain(this.curtain);
     } catch (error) {
       if (this.isDisposed()) return;
       const code: RuntimeErrorCode = error instanceof CameraError ? error.code : 'UNKNOWN';
@@ -232,28 +318,38 @@ export class DrishtiRuntime {
     try {
       this.detector = await getDetector();
     } catch (error) {
-      console.error('[Runtime] COCO-SSD failed to load:', error);
+      console.error('[Runtime] Object detector failed to load:', error);
       if (!this.isDisposed()) this.opts.onStatus({ type: 'error', code: 'MODEL_LOAD_FAILED' });
       return;
     }
     if (this.isDisposed()) return;
+    const detectorKind = this.detector.kind ?? 'coco-ssd';
+    // Route FIND_OBJECT on-device only for classes this detector can actually see.
+    setActiveDetectorLabels(this.detector.classNames ?? null);
+    if (this.detector.thresholds) {
+      this.buffer.setMinDetectionConfidence(this.detector.thresholds.minScore);
+    }
 
     this.sentinel?.stop();
     this.sentinel = new VisionSentinel({
       model: this.detector.model,
+      ...(this.detector.thresholds ? { thresholds: this.detector.thresholds } : {}),
       buffer: this.buffer,
       bus: this.bus,
       luminanceSampler: new LuminanceSampler(),
       // Keep the main thread free while the mic re-arm timer is pending (85 ± 10 ms budget).
       shouldDefer: () => this.audio.mutex.getState().rearmTimerId !== null,
+      // Adaptive FPS: faster while walking, slower when still (IMU step detection).
+      getWalkingState: () => egoMotion.getWalkingState(),
       onLuminance: (value) => {
         this.opts.onStatus({ type: 'luminance', value });
       },
     });
     this.sentinel.setSuspended(this.curtain);
     this.sentinel.start(video);
-    this.applySpeechMode();
-    this.opts.onStatus({ type: 'ready', backend: this.detector.backend });
+    this.applyDepthSensing();
+    this.prewarmAlertClips();
+    this.opts.onStatus({ type: 'ready', backend: this.detector.backend, detector: detectorKind });
     triggerHaptic('SYSTEM_READY');
   }
 
@@ -267,54 +363,65 @@ export class DrishtiRuntime {
 
   /** Binds the Wispr Flow dictation field. */
   attachWisprInput(element: HTMLInputElement | HTMLTextAreaElement): () => void {
-    return this.audio.ingestion.attachWisprInput(element);
+    return this.audio.ingestion.attachWisprInput(element, { source: this.speechMode });
   }
 
   /**
-   * Must run inside a user gesture: resumes Web Audio, primes speech synthesis, and starts
-   * Web Speech on mobile (mic permission prompts need activation on some browsers).
+   * Must run inside a user gesture: resumes Web Audio, primes speech synthesis and asks for
+   * motion-sensor permission.
    */
   unlockAudio(): void {
+    void this.wakeLock.acquire(); // some browsers only grant the lock inside a gesture
     if (this.audioUnlocked) return;
     this.audioUnlocked = true;
     void this.audio.tone.unlock();
+    // iOS 13+ only delivers devicemotion after a permission prompt from a user gesture.
+    void egoMotion.requestPermission().then((granted) => {
+      if (granted) egoMotion.attach();
+    });
+    void this.memory.requestSensorPermission();
+    void this.mediaTrigger.start(); // needs a user gesture (autoplay policy)
     if (typeof speechSynthesis !== 'undefined') {
       // A zero-length utterance satisfies iOS's "first speak() inside a gesture" rule silently.
       speechSynthesis.speak(new SpeechSynthesisUtterance(''));
     }
-    this.applySpeechMode();
     this.opts.onStatus({ type: 'audio-unlocked' });
   }
 
   setSpeechMode(mode: SpeechMode): void {
     this.speechMode = mode;
-    this.applySpeechMode();
-  }
-
-  setHandsFree(handsFree: boolean): void {
-    this.handsFree = handsFree;
-    this.applySpeechMode();
   }
 
   setVoiceLanguage(language: LanguageTag): void {
-    this.audio.ingestion.setRecognitionLanguage(language);
+    this.voiceLanguage = language;
+    this.prewarmAlertClips();
+  }
+
+  /** Background: cache natural-voice clips of likely alerts so they play instantly later. */
+  private prewarmAlertClips(): void {
+    const language = this.voiceLanguage;
+    void this.voice.prewarm(likelyAlertPhrases(language).map((text) => ({ text, language })));
   }
 
   /**
-   * Tap-to-ask: interrupts a normal reply (barge-in) and opens one recognition session.
-   * Returns false if the browser has no Web Speech support.
+   * Ask (volume triple-press on Android, earbud button, Space/shortcut, the Ask button):
+   * interrupts a normal reply, focuses the Wispr Flow dictation field, plays a short earcon
+   * and speaks how to talk ("Wispr Flow hotkey dabakar boliye"). Wispr Flow does the
+   * listening; its text arrives through the dictation field. Returns false when no field is
+   * attached yet (the user hears that Wispr Flow is not ready).
    */
   ask(): boolean {
     this.unlockAudio();
-    if (!SpeechIngestionBridge.isWebSpeechSupported()) return false;
-    const interrupted = this.audio.mutex.bargeIn();
-    const open = (): void => {
-      this.audio.ingestion.startSingleShot();
-    };
-    // Let the cancelled utterance flush before the mic opens (avoids hearing its tail).
-    if (interrupted) globalThis.setTimeout(open, 120);
-    else open();
-    return true;
+    this.audio.mutex.bargeIn();
+    const ready = this.audio.ingestion.focusDictation();
+    triggerHaptic(ready ? 'QUERY_CAPTURED' : 'ERROR_REJECT');
+    const device = this.speechMode === 'WISPR_FLOW_MOBILE' ? 'mobile' : 'desktop';
+    const cue = ready ? wisprCue(device, this.voiceLanguage) : wisprNotReady(this.voiceLanguage);
+    void this.audio.tone
+      .play(ASK_EARCON)
+      .catch(() => undefined)
+      .then(() => this.audio.mutex.speak(cue.text, cue.language));
+    return ready;
   }
 
   getSpeechMode(): SpeechMode {
@@ -327,6 +434,7 @@ export class DrishtiRuntime {
     this.curtain = enabled;
     this.camera.setCurtain(enabled);
     this.sentinel?.setSuspended(enabled);
+    this.depth?.setSuspended(enabled);
     this.emergency.setEnabled(!enabled);
     if (enabled) this.buffer.clear();
     this.bus.emit('curtain:toggled', { enabled });
@@ -368,6 +476,7 @@ export class DrishtiRuntime {
 
   dispose(): void {
     this.disposed = true;
+    void this.wakeLock.disable();
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('offline', this.onOffline);
@@ -377,26 +486,80 @@ export class DrishtiRuntime {
     });
     this.query.stop();
     this.emergency.stop();
+    egoMotion.detach();
+    this.memory.stop();
+    this.mediaTrigger.stop();
     this.sentinel?.stop(); // model is shared across runtimes; do not dispose it here
     this.sentinel = null;
+    this.unsubscribeDepthPreference?.();
+    this.stopDepthSensing();
     this.camera.stop();
     this.audio.dispose();
     this.bus.clear();
     this.video = null;
   }
 
+  /**
+   * Page visible again after the screen slept: restart a dead camera track, re-resume the
+   * AudioContext (if the user had unlocked it) and re-arm the vision scheduler.
+   */
+  private async handleResume(): Promise<void> {
+    const video = this.video;
+    if (this.isDisposed() || !video) return;
+    const report = await resumePerception({
+      ensureCameraPlaying: () => this.camera.ensurePlaying(),
+      restartCamera: async () => {
+        await this.camera.start(video);
+        if (this.isDisposed()) this.camera.stop();
+        else this.camera.setCurtain(this.curtain);
+      },
+      resumeAudio: () => (this.audioUnlocked ? this.audio.tone.unlock() : undefined),
+      restartSentinel: () => {
+        if (!this.isDisposed()) this.sentinel?.start(video);
+      },
+    });
+    if (this.isDisposed()) return;
+    if (report.cameraRestarted || report.cameraFailed) {
+      this.opts.onStatus({ type: 'camera', active: this.camera.isActive() });
+    }
+  }
+
+  /**
+   * Depth sensing (optional, battery-heavy): runs when the user turns it on, or on 'auto' when
+   * the device is capable. Feeds drop-off / obstacle candidates and metric distances to the
+   * hazard engine; vision and alerts work the same without it.
+   */
+  private applyDepthSensing(): void {
+    const video = this.video;
+    if (!video || this.isDisposed() || !this.sentinel) return;
+    const enabled = isDepthSensingEnabled();
+    if (enabled && !this.depth) {
+      const depth = new DepthEstimator({
+        getDetections: () => this.buffer.getActive(),
+        // Same rule as vision: keep the main thread free during the mic re-arm window.
+        shouldPause: () => this.audio.mutex.getState().rearmTimerId !== null,
+        onError: (message, fatal) => {
+          console.warn('[Runtime] depth sensing:', message);
+          if (fatal) this.stopDepthSensing();
+        },
+      });
+      depth.setSuspended(this.curtain);
+      depth.start(video);
+      this.depth = depth;
+      this.hazardEngine.setDepthProvider(depth);
+    } else if (!enabled && this.depth) {
+      this.stopDepthSensing();
+    }
+  }
+
+  private stopDepthSensing(): void {
+    this.hazardEngine.setDepthProvider(null);
+    this.depth?.dispose();
+    this.depth = null;
+  }
+
   /** Method (not field) read: the flag can flip while start() is awaiting camera / model. */
   private isDisposed(): boolean {
     return this.disposed;
-  }
-
-  private applySpeechMode(): void {
-    const ingestion = this.audio.ingestion;
-    // Hands-free only in Web Speech mode; tap-to-ask opens single sessions via ask().
-    if (this.speechMode === 'WEB_SPEECH_MOBILE' && this.handsFree && this.audioUnlocked) {
-      if (!ingestion.startListening()) this.opts.onStatus({ type: 'mic', active: false });
-    } else {
-      ingestion.stopListening();
-    }
   }
 }

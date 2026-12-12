@@ -52,13 +52,16 @@ export const SIMULATOR_BUTTONS: readonly SimulatorButton[] = [
   {
     actionId: 'TRIGGER_EMERGENCY_SIM',
     badge: 'SAFETY',
-    description: '880 HZ · ALERT · HAPTICS',
+    description: '1 KHZ · ALERT · HAPTICS',
     tone: 'danger',
     wide: true,
   },
 ];
 
-type Transcripts = Readonly<Record<LanguageTag, string>>;
+/** Romanized test phrases; languages without one fall back to English. */
+type Transcripts = Readonly<Partial<Record<LanguageTag, string>> & { 'en-IN': string }>;
+
+const pick = (t: Transcripts, language: LanguageTag): string => t[language] ?? t['en-IN'];
 
 const QUERY_TRANSCRIPTS: Readonly<
   Record<
@@ -124,7 +127,7 @@ export function buildSimulatorAction(
         mockDataPayload: { mockLabel: 'car', mockSector: 'CENTER', mockProximity: 'MID' },
       };
     case 'TRIGGER_PRIVACY_TOGGLE': {
-      const transcript = (curtainEnabled ? PRIVACY_OFF : PRIVACY_ON)[language];
+      const transcript = pick(curtainEnabled ? PRIVACY_OFF : PRIVACY_ON, language);
       return {
         actionId,
         label: transcript,
@@ -134,7 +137,7 @@ export function buildSimulatorAction(
       };
     }
     default: {
-      const transcript = QUERY_TRANSCRIPTS[actionId][language];
+      const transcript = pick(QUERY_TRANSCRIPTS[actionId], language);
       const intent =
         actionId === 'TRIGGER_FIND_BOTTLE'
           ? 'FIND_OBJECT'

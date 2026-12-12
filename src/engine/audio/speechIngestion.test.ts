@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEventBus, type SpeechIngestionEvent } from '../../contracts';
 import { evaluateAcousticInput } from './acousticGate';
 import { countWords, enforceWordLimit } from './brevity';
@@ -13,7 +13,6 @@ function setup(start = 1_000) {
   bus.on('speech:ingested', (e) => accepted.push(e));
   const bridge = new SpeechIngestionBridge({
     bus,
-    createRecognition: () => null,
     now: () => clock,
     onRejected: (_e, reason) => rejected.push(reason),
   });
@@ -108,14 +107,10 @@ describe('SpeechIngestionBridge', () => {
     expect(rejected).toEqual(['DUPLICATE']);
   });
 
-  it('drops Web Speech results while paused by the mutex', () => {
-    const { bridge, accepted, rejected } = setup();
+  it('accepts Wispr Flow input while the app is speaking (push-to-talk barge-in)', () => {
+    const { bridge, accepted } = setup();
     bridge.pause();
-    bridge.ingest('rasta saaf hai', 'WEB_SPEECH_MOBILE', 0.9);
-    expect(accepted).toHaveLength(0);
-    expect(rejected).toEqual(['MUTED']);
-    // Typed Wispr input during output is a deliberate barge-in, not echo.
-    bridge.ingest('rasta saaf hai', 'WISPR_FLOW_DESKTOP', 1);
+    bridge.ingest('rasta saaf hai', 'WISPR_FLOW_MOBILE', 1);
     expect(accepted).toHaveLength(1);
   });
 
@@ -125,121 +120,114 @@ describe('SpeechIngestionBridge', () => {
     bus.on('speech:ingested', () => order.push('bus'));
     const bridge = new SpeechIngestionBridge({
       bus,
-      createRecognition: () => null,
       onBeforeEmit: () => order.push('before'),
     });
     bridge.injectSimulated('samne kya hai');
     expect(order).toEqual(['before', 'bus']);
   });
-
-  it('reports Web Speech unsupported when no recognizer exists', () => {
-    const { bridge } = setup();
-    expect(bridge.startListening()).toBe(false);
-  });
 });
 
-class FakeRecognition {
-  continuous = false;
-  interimResults = false;
-  lang = '';
-  maxAlternatives = 1;
-  started = 0;
-  aborted = 0;
-  onstart: (() => void) | null = null;
-  onend: (() => void) | null = null;
-  onerror: ((e: { error: string }) => void) | null = null;
-  onresult: ((e: unknown) => void) | null = null;
-  start(): void {
-    this.started++;
-    this.onstart?.();
+/** Minimal stand-ins for the dictation field and document (tests run without a DOM). */
+class FakeField extends EventTarget {
+  value = '';
+  constructor(private readonly doc: FakeDocument) {
+    super();
   }
-  abort(): void {
-    this.aborted++;
-    this.onend?.();
+  focus(): void {
+    if (this.doc.activeElement === this) return;
+    this.doc.activeElement = this;
+    this.dispatchEvent(new Event('focus'));
   }
-  emit(transcript: string, isFinal: boolean, confidence = 0.9): void {
-    const result = Object.assign([{ transcript, confidence }], { isFinal });
-    this.onresult?.({ resultIndex: 0, results: [result] });
+  blurTo(next: unknown): void {
+    this.doc.activeElement = next;
+    this.dispatchEvent(new Event('blur'));
+  }
+  type(text: string): void {
+    this.value = text;
+    this.dispatchEvent(new Event('input'));
   }
 }
 
-function setupWithRecognition() {
+class FakeDocument extends EventTarget {
+  readonly body = { tag: 'body' };
+  activeElement: unknown = this.body;
+  visibilityState: 'visible' | 'hidden' = 'visible';
+}
+
+function setupWispr() {
+  vi.useFakeTimers();
+  const doc = new FakeDocument();
+  vi.stubGlobal('document', doc);
+  const field = new FakeField(doc);
   const bus = createEventBus();
-  const rec = new FakeRecognition();
-  const interim: string[] = [];
-  const rejected: string[] = [];
   const accepted: SpeechIngestionEvent[] = [];
-  const mic: Array<{ mode: string; listening: boolean; error: string | null }> = [];
-  bus.on('speech:interim', (e) => interim.push(e.transcript));
-  bus.on('speech:rejected', (e) => rejected.push(`${e.reason}:${e.transcript}`));
+  const mic: Array<{ mode: string; listening: boolean }> = [];
   bus.on('speech:ingested', (e) => accepted.push(e));
-  bus.on('mic:status', (s) => mic.push(s));
-  const bridge = new SpeechIngestionBridge({
-    bus,
-    recognitionLanguage: 'en-IN',
-    createRecognition: () => rec as unknown as SpeechRecognition,
-  });
-  return { bus, rec, bridge, interim, rejected, accepted, mic };
+  bus.on('mic:status', (m) => mic.push(m));
+  const bridge = new SpeechIngestionBridge({ bus });
+  return { doc, field, bus, bridge, accepted, mic };
 }
 
-describe('SpeechIngestionBridge — feedback pipeline', () => {
-  it('shows interim text live and routes only final results', () => {
-    const s = setupWithRecognition();
-    s.bridge.startListening();
-    expect(s.rec.interimResults).toBe(true);
-    s.rec.emit('bottle', false);
-    s.rec.emit('bottle kahan', false);
+describe('SpeechIngestionBridge: Wispr Flow is the only voice input', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('focuses the field on attach and reports it ready', () => {
+    const s = setupWispr();
+    s.bridge.attachWisprInput(s.field as unknown as HTMLInputElement);
+    expect(s.doc.activeElement).toBe(s.field);
+    expect(s.bridge.isListening()).toBe(true);
+    expect(s.mic.at(-1)).toMatchObject({ mode: 'wispr', listening: true });
+  });
+
+  it('commits Wispr text after the idle window, tagged with the mobile source', () => {
+    const s = setupWispr();
+    s.bridge.attachWisprInput(s.field as unknown as HTMLInputElement, {
+      source: 'WISPR_FLOW_MOBILE',
+    });
+    s.field.type('samne kya hai');
     expect(s.accepted).toHaveLength(0);
-    expect(s.interim.at(-1)).toBe('bottle kahan');
-    s.rec.emit('bottle kahan hai', true);
+    vi.advanceTimersByTime(500);
     expect(s.accepted).toHaveLength(1);
-    expect(s.accepted[0]?.inputMethod).toBe('SPEECH');
-    expect(s.interim.at(-1)).toBe('');
+    expect(s.accepted[0]?.source).toBe('WISPR_FLOW_MOBILE');
+    expect(s.field.value).toBe('');
   });
 
-  it('publishes gate rejections so the UI can say "didn\'t catch a question"', () => {
-    const s = setupWithRecognition();
-    s.bridge.startListening();
-    s.rec.emit('hello there friend', true);
-    s.rec.emit('rasta saaf hai', true, 0.3);
-    expect(s.accepted).toHaveLength(0);
-    expect(s.rejected).toEqual(['NO_ANCHOR:hello there friend', 'LOW_CONFIDENCE:rasta saaf hai']);
+  it('takes focus back when lost to nothing, but not from another control', () => {
+    const s = setupWispr();
+    s.bridge.attachWisprInput(s.field as unknown as HTMLInputElement);
+    s.field.blurTo(s.doc.body);
+    expect(s.bridge.isListening()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(s.doc.activeElement).toBe(s.field);
+
+    const button = { tag: 'button' };
+    s.field.blurTo(button);
+    vi.advanceTimersByTime(1);
+    expect(s.doc.activeElement).toBe(button);
   });
 
-  it('accepts Devanagari transcripts from hi-IN recognition', () => {
-    const s = setupWithRecognition();
-    s.bridge.startListening();
-    s.rec.emit('बॉटल कहां है', true);
-    expect(s.accepted[0]?.cleanedTranscript).toBe('bottle kahan hai');
-    expect(s.accepted[0]?.detectedLanguage).toBe('hi-IN');
+  it('refocuses when the page becomes visible again', () => {
+    const s = setupWispr();
+    s.bridge.attachWisprInput(s.field as unknown as HTMLInputElement);
+    s.doc.activeElement = s.doc.body;
+    s.doc.dispatchEvent(new Event('visibilitychange'));
+    expect(s.doc.activeElement).toBe(s.field);
   });
 
-  it('tap-to-ask runs one non-continuous session without auto-restart', () => {
-    const s = setupWithRecognition();
-    expect(s.bridge.startSingleShot()).toBe(true);
-    expect(s.rec.continuous).toBe(false);
-    expect(s.bridge.getMicMode()).toBe('single');
-    s.rec.emit('samne kya hai', true);
-    s.rec.onend?.();
-    expect(s.accepted).toHaveLength(1);
-    expect(s.bridge.getMicMode()).toBe('off');
-    expect(s.rec.continuous).toBe(true);
-    expect(s.rec.started).toBe(1);
-  });
-
-  it('switches recognition language live and restarts a running session', () => {
-    const s = setupWithRecognition();
-    s.bridge.startListening();
-    expect(s.rec.lang).toBe('en-IN');
-    s.bridge.setRecognitionLanguage('gu-IN');
-    expect(s.rec.lang).toBe('gu-IN');
-    expect(s.rec.aborted).toBe(1);
-  });
-
-  it('reports mic errors such as permission denied', () => {
-    const s = setupWithRecognition();
-    s.bridge.startListening();
-    s.rec.onerror?.({ error: 'not-allowed' });
-    expect(s.mic.at(-1)).toMatchObject({ mode: 'off', error: 'not-allowed' });
+  it('focusDictation readies the field for Ask, and fails without one', () => {
+    const s = setupWispr();
+    expect(s.bridge.focusDictation()).toBe(false);
+    const detach = s.bridge.attachWisprInput(s.field as unknown as HTMLInputElement, {
+      keepFocus: false,
+    });
+    expect(s.doc.activeElement).toBe(s.doc.body);
+    expect(s.bridge.focusDictation()).toBe(true);
+    expect(s.doc.activeElement).toBe(s.field);
+    detach();
+    expect(s.bridge.focusDictation()).toBe(false);
+    expect(s.mic.at(-1)).toMatchObject({ mode: 'off', listening: false });
   });
 });
