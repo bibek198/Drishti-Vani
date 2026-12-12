@@ -82,6 +82,10 @@ jobs:
       - name: Unit tests
         run: npm run test
 
+      # Hazard-engine recall ≥ 95 % and ≤ 0.1 false alarms/min on the replay clips (v2 P0 gate).
+      - name: Hazard replay
+        run: npm run replay
+
       - name: Production build
         run: npm run build
 
