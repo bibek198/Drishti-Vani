@@ -14,6 +14,8 @@
  *   E2E_SOAK_MS   memory soak duration (default 60000; PRD asks for 5 min: 300000)
  *   E2E_SILENCE_MS silence-invariant window (default 20000)
  *   E2E_PORT      preview port (default 4173)
+ *   E2E_CPU_THROTTLE  slow the page's CPU by this factor (e.g. 4) to mimic CI runners locally
+ *   E2E_SOFTWARE_GL=1 render WebGL in software (SwiftShader), as GPU-less CI runners do
  *   DRISHTI_BASE_PATH  serve and test under a subpath, as on GitHub Pages
  */
 import { spawn, execSync } from 'node:child_process';
@@ -82,6 +84,12 @@ function findChrome() {
     }
   }
   throw new Error('Chrome not found; set CHROME_PATH');
+}
+
+function fpsSummary(values) {
+  const v = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (v.length === 0) return 'n/a';
+  return `min ${v[0]} / median ${v[Math.floor(v.length / 2)]}`;
 }
 
 async function loadFixture(name = 'coco-cats.jpg', url = FIXTURE_URL) {
@@ -277,9 +285,12 @@ const browser = await puppeteer.launch({
     '--autoplay-policy=no-user-gesture-required',
     '--enable-unsafe-swiftshader',
     '--no-sandbox',
+    ...(process.env.E2E_SOFTWARE_GL === '1' ? ['--use-angle=swiftshader'] : []),
   ],
 });
 const page = await browser.newPage();
+const CPU_THROTTLE = Number(process.env.E2E_CPU_THROTTLE ?? 1);
+if (CPU_THROTTLE > 1) await page.emulateCPUThrottling(CPU_THROTTLE);
 // Desktop layout (the phone layout keeps the test bench in a bottom sheet). The UI has a
 // single light theme; colour-scheme emulation is pinned so runs are deterministic.
 await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
@@ -542,12 +553,18 @@ try {
         window.__scene = 'approach';
         return window.__approachStart;
       });
+      const fpsProbe = sleep(900).then(() =>
+        page
+          .evaluate(() => Number(/([\d.]+)\s*FPS/i.exec(document.body.innerText)?.[1] ?? NaN))
+          .catch(() => NaN),
+      );
       const fired = await page
         .waitForFunction((n) => window.__audit.osc.length > n, { timeout: 10_000 }, oscBefore)
         .then(() => true)
         .catch(() => false);
+      const fps = await fpsProbe;
       if (!fired) {
-        trials.push({ fired: false });
+        trials.push({ fired: false, fps });
         continue;
       }
       const toneAt = (await audit()).osc.at(-1).t;
@@ -556,6 +573,7 @@ try {
       trials.push({
         fired: true,
         approachToTone: toneAt - approachAt,
+        fps,
         text: alert.text,
         state: await $state(),
       });
@@ -582,7 +600,8 @@ try {
     carFixture === null
       ? 'skipped: car fixture unavailable'
       : `${firedTrials.length}/10 approaches detected; approach start → alert tone max ${approachMax.toFixed(0)} ms ` +
-          `(includes detection frames at ≤4 FPS); alert "${firedTrials[0]?.text ?? '—'}"`,
+          `(includes detection frames); detector FPS during approaches ` +
+          `${fpsSummary(trials.map((t) => t.fps))}; alert "${firedTrials[0]?.text ?? '—'}"`,
   );
 
   step('VOICE native script + feedback');
