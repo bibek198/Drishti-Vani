@@ -10,3 +10,29 @@ dist
 # e2e
 e2e/.cache
 e2e/artifacts
+
+# detector training (training/): datasets, runs, weights and exports stay out of git
+training/datasets/
+training/runs/
+training/exports/
+training/**/*.pt
+training/**/*.onnx
+training/**/*.tflite
+training/**/*_saved_model/
+training/**/*_web_model/
+training/**/__pycache__/
+training/.pytest_cache/
+# android
+android/.gradle
+android/.kotlin
+android/.idea
+android/local.properties
+android/build
+android/app/build
+android/captures
+android/*.iml
+android/app/*.iml
+
+# training virtualenv
+training/.venv/
+training/.venv-export/

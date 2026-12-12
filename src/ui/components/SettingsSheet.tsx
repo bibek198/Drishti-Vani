@@ -1,5 +1,5 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import type { LanguageTag } from '../../contracts';
+import { isLanguageTag, LANGUAGE_INFO, LANGUAGE_TAGS } from '../../engine/audio/language';
 import type { SpeechMode } from '../../engine/runtime';
 import type { ContrastPreference } from '../hooks/usePreferences';
 import type { SettingsActions, SettingsView } from '../types';
@@ -9,6 +9,8 @@ export interface SettingsSheetProps extends SettingsActions {
   open: boolean;
   onClose: () => void;
   settings: SettingsView;
+  /** Extra sections rendered at the end (Settings → Privacy). */
+  extra?: ReactNode;
 }
 
 interface Option<T extends string> {
@@ -129,42 +131,33 @@ const CONTRAST_OPTIONS: readonly Option<ContrastPreference>[] = [
   { value: 'normal', label: 'Standard' },
 ];
 
-const LANGUAGE_OPTIONS: readonly Option<LanguageTag>[] = [
-  { value: 'hi-IN', label: 'Hindi', hint: <span lang="hi">हिन्दी</span> },
-  { value: 'gu-IN', label: 'Gujarati', hint: <span lang="gu">ગુજરાતી</span> },
-  { value: 'en-IN', label: 'English', hint: '+ Hinglish' },
-];
+const LANGUAGE_SELECT =
+  'dv-recess text-ink min-h-12 w-full cursor-pointer appearance-none rounded-full border-0 px-5 font-mono text-[13px] tracking-[1px]';
 
-/** Settings: voice input, listening, voice language and contrast. */
+/** Settings: voice input (Wispr Flow), reply language and contrast. */
 export function SettingsSheet({
   open,
   onClose,
   settings,
+  extra,
   onSpeechEngineChange,
   onVoiceLanguageChange,
-  onHandsFreeChange,
   onContrastChange,
 }: SettingsSheetProps) {
   const uid = useId();
   const ids = {
     voice: `${uid}-voice`,
     voiceHelp: `${uid}-voice-help`,
-    listening: `${uid}-listening`,
-    handsFree: `${uid}-hands-free`,
-    handsFreeHelp: `${uid}-hands-free-help`,
     language: `${uid}-language`,
+    languageHelp: `${uid}-language-help`,
     display: `${uid}-display`,
     contrast: `${uid}-contrast`,
   };
 
-  const isWispr = settings.speechEngine === 'WISPR_FLOW_DESKTOP';
+  const mobile = settings.speechEngine === 'WISPR_FLOW_MOBILE';
   const speechOptions: readonly Option<SpeechMode>[] = [
-    { value: 'WISPR_FLOW_DESKTOP', label: 'Wispr Flow' },
-    {
-      value: 'WEB_SPEECH_MOBILE',
-      label: 'Web Speech',
-      disabled: !settings.webSpeechSupported && isWispr,
-    },
+    { value: 'WISPR_FLOW_DESKTOP', label: 'Desktop', hint: 'hotkey' },
+    { value: 'WISPR_FLOW_MOBILE', label: 'Phone', hint: 'bubble' },
   ];
 
   return (
@@ -176,7 +169,7 @@ export function SettingsSheet({
       id="settings-sheet"
     >
       <div className="flex flex-col gap-6 pt-1">
-        <Section title="VOICE INPUT" titleId={ids.voice}>
+        <Section title="VOICE INPUT: WISPR FLOW (REQUIRED)" titleId={ids.voice}>
           <Segmented
             labelId={ids.voice}
             describedBy={ids.voiceHelp}
@@ -186,57 +179,36 @@ export function SettingsSheet({
           />
           <div id={ids.voiceHelp} className="px-1 text-[14px] text-ink-2">
             <p className="m-0">
-              {isWispr
-                ? 'Hold your Wispr hotkey (Fn) and speak — it types into the Ask field.'
-                : 'The browser listens through your microphone.'}
+              {mobile
+                ? 'Press Ask (or the volume button three times in the Android app), then speak through the Wispr Flow bubble.'
+                : 'Press Ask (or Alt+A), then hold your Wispr Flow hotkey and speak.'}
             </p>
-            {!settings.webSpeechSupported && (
-              <p className="m-0 mt-1">Web Speech is not supported in this browser.</p>
-            )}
+            <p className="m-0 mt-1">
+              Wispr Flow is the only voice input; there is no other speech recognition.
+            </p>
           </div>
         </Section>
 
-        <Section title="LISTENING" titleId={ids.listening}>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.handsFree}
-            aria-labelledby={ids.handsFree}
-            aria-describedby={ids.handsFreeHelp}
-            onClick={() => {
-              onHandsFreeChange(!settings.handsFree);
-            }}
-            className="flex min-h-12 w-full items-center justify-between gap-4 rounded-[20px] border-0 bg-transparent p-0 text-left"
-          >
-            <span className="flex min-w-0 flex-col gap-1">
-              <span
-                id={ids.handsFree}
-                className="font-mono text-[12px] font-bold tracking-[1.5px] text-ink"
-              >
-                HANDS-FREE
-              </span>
-              <span id={ids.handsFreeHelp} className="text-[14px] text-ink-2">
-                Off = tap Ask to speak, most reliable on phones
-              </span>
-            </span>
-            <span
-              aria-hidden="true"
-              className={`dv-recess dv-t box-border flex h-[34px] w-[60px] shrink-0 items-center rounded-full p-1 ${
-                settings.handsFree ? 'justify-end bg-ink!' : 'justify-start'
-              }`}
-            >
-              <span className="dv-disc size-[26px] rounded-full" />
-            </span>
-          </button>
-        </Section>
-
-        <Section title="VOICE LANGUAGE" titleId={ids.language}>
-          <Segmented
-            labelId={ids.language}
+        <Section title="REPLY LANGUAGE" titleId={ids.language}>
+          <select
+            aria-labelledby={ids.language}
+            aria-describedby={ids.languageHelp}
             value={settings.voiceLanguage}
-            options={LANGUAGE_OPTIONS}
-            onChange={onVoiceLanguageChange}
-          />
+            onChange={(event) => {
+              const value = event.target.value;
+              if (isLanguageTag(value)) onVoiceLanguageChange(value);
+            }}
+            className={LANGUAGE_SELECT}
+          >
+            {LANGUAGE_TAGS.map((tag) => (
+              <option key={tag} value={tag}>
+                {LANGUAGE_INFO[tag].name} · {LANGUAGE_INFO[tag].nativeName}
+              </option>
+            ))}
+          </select>
+          <p id={ids.languageHelp} className="m-0 px-1 text-[14px] text-ink-2">
+            Answers follow the language you speak; this sets cues and alerts.
+          </p>
         </Section>
 
         <Section title="DISPLAY" titleId={ids.display}>
@@ -253,6 +225,7 @@ export function SettingsSheet({
             onChange={onContrastChange}
           />
         </Section>
+        {extra}
       </div>
     </Sheet>
   );

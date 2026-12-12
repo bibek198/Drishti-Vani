@@ -4,8 +4,9 @@
  *
  * Runs `vite preview` on dist/, drives headless Chrome with:
  *   - a same-origin canvas "camera" streaming a COCO still (two cats) for real detections
- *   - an instrumented speechSynthesis (fixed 600 ms utterances) and a fake SpeechRecognition
- *     that records start/abort timestamps, so echo protection is measured to the millisecond
+ *   - an instrumented speechSynthesis (fixed 600 ms utterances)
+ *   - Wispr Flow dictation simulated the way Wispr delivers it: a paste-style insert into the
+ *     Ask field followed by Enter (Wispr Flow is the app's only voice input)
  *   - an instrumented Web Audio oscillator to timestamp the 880 Hz alarm
  *
  * Env:
@@ -114,7 +115,7 @@ async function startPreview() {
 
 /** Injected before any app code: fake camera, instrumented TTS / STT / Web Audio. */
 function instrumentPage() {
-  const audit = { speak: [], recog: [], osc: [] };
+  const audit = { speak: [], osc: [] };
   window.__audit = audit;
 
   // Camera: same-origin still image streamed through an untainted canvas.
@@ -213,40 +214,16 @@ function instrumentPage() {
   };
   Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
 
-  // Speech recognition: records lifecycle; tests push results through window.__hear().
-  class FakeRecognition {
-    constructor() {
-      this.continuous = false;
-      this.interimResults = false;
-      this.lang = '';
-      this.maxAlternatives = 1;
-      this.running = false;
-      window.__rec = this;
-    }
-    start() {
-      audit.recog.push({ type: 'start', t: performance.now() });
-      this.running = true;
-      setTimeout(() => this.onstart?.(new Event('start')), 0);
-    }
-    abort() {
-      audit.recog.push({ type: 'abort', t: performance.now() });
-      if (!this.running) return;
-      this.running = false;
-      setTimeout(() => this.onend?.(new Event('end')), 0);
-    }
-    stop() {
-      this.abort();
-    }
-  }
-  window.SpeechRecognition = FakeRecognition;
-  window.webkitSpeechRecognition = FakeRecognition;
-  /** Simulates the microphone hearing a phrase (even while the app believes it is muted). */
-  window.__hear = (transcript, confidence = 0.9) => {
-    const rec = window.__rec;
-    if (!rec?.onresult) return false;
-    const alt = { transcript, confidence };
-    const result = Object.assign([alt], { isFinal: true });
-    rec.onresult({ resultIndex: 0, results: [result] });
+  /** Wispr Flow dictation: a phrase inserted into the Ask field at once, then committed. */
+  window.__hear = (transcript) => {
+    const field = document.getElementById('wispr-dictation-input');
+    if (!field) return false;
+    field.focus();
+    field.value = transcript;
+    field.dispatchEvent(
+      new InputEvent('input', { inputType: 'insertFromPaste', data: transcript, bubbles: true }),
+    );
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     return true;
   };
 
@@ -266,10 +243,6 @@ function instrumentPage() {
     },
     true,
   );
-
-  /** Feeds the app's own speech back into the mic, only while it is actually playing. */
-  window.__echo = (transcript) =>
-    window.speechSynthesis.speaking ? window.__hear(transcript, 0.95) : false;
 
   // Web Audio: timestamp oscillator creation (the 880 Hz pre-alert tone).
   const origCreate = AudioContext.prototype.createOscillator;
@@ -408,16 +381,18 @@ try {
   );
   await page.screenshot({ path: join(ARTIFACTS, '1-idle-hud.png') });
 
-  step('switch to Web Speech');
-  // Switch to Web Speech (also the first user gesture → audio unlock + mic start).
-  await page.click('button[aria-label*="Speech input is"]');
-  await page.waitForFunction(() => window.__rec?.running === true, { timeout: 15_000 });
+  step('first gesture');
+  // A plain key press is the first user gesture (audio unlock) without triggering Ask's cue.
+  await page.keyboard.press('Shift');
+  await page.waitForFunction(() => document.getElementById('wispr-dictation-input') !== null, {
+    timeout: 15_000,
+  });
 
   step('AC5 gating');
   // ── AC5: Acoustic gating ──
   const before5 = (await audit()).speak.length;
   for (const [text, conf] of [
-    ['rasta saaf hai', 0.4],
+    ['hello there my friend', 1],
     ['honk honk beeep', 0.95],
     ['hm', 0.99],
     ['tak tak tak', 0.9],
@@ -434,8 +409,9 @@ try {
     `4 noise inputs → ${after5 - before5} vocalizations`,
   );
 
-  step('AC4 echo cycles');
-  // ── AC4 + re-arm: echo immunity over 20 query/response cycles ──
+  step('AC4 query cycles');
+  // ── AC4: 20 dictated query/response cycles, exactly one reply each, no self-trigger ──
+  // (Wispr Flow is push-to-talk, so the app's own speech never reaches its input.)
   const queries = [
     'Rasta saaf hai?',
     'Samne kya hai?',
@@ -443,10 +419,7 @@ try {
     'Aagal su che?',
     'Where is my bottle?',
   ];
-  const rearm = [];
-  let echoLeaks = 0;
-  let echoInjected = 0;
-  let answered = 0;
+  let selfTriggers = 0;
   const edgeLatency = [];
   for (let i = 0; i < 20; i++) {
     await waitState('STATE_SILENT_IDLE', 20_000);
@@ -457,38 +430,19 @@ try {
     const a = await audit();
     const spoke = a.speak.filter((e) => e.type === 'speak').at(-1);
     edgeLatency.push(spoke.t - injectedAt);
-    // Mic must have been aborted before the reply started.
-    const lastAbort = a.recog.filter((e) => e.type === 'abort' && e.t <= spoke.t).at(-1);
-    if (!lastAbort) echoLeaks++;
-    // The speaker's own output reaches the mic mid-playback (only counted if still playing).
-    await sleep(200);
-    if (await page.evaluate((t) => window.__echo(t), spoke.text)) echoInjected++;
     await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
     await waitState('STATE_SILENT_IDLE', 15_000);
     const b = await audit();
     const end = b.speak.filter((e) => e.type === 'end').at(-1);
-    const restart = b.recog.find((e) => e.type === 'start' && e.t > end.t);
-    if (restart) rearm.push(restart.t - end.t);
     const speaks = b.speak.filter((e) => e.type === 'speak');
-    answered = speaks.length;
-    if (speaks.some((s) => s.t > end.t)) echoLeaks++; // a reply to its own voice
+    if (speaks.some((s) => s.t > end.t)) selfTriggers++; // spoke again with no new query
   }
   const totalSpeaks = (await audit()).speak.filter((e) => e.type === 'speak').length;
   record(
     'AC4',
-    'Echo immunity (20 cycles, TTS fed back into mic)',
-    echoLeaks === 0 && totalSpeaks === 20 && echoInjected >= 15,
-    `${totalSpeaks} replies for 20 queries, ${echoInjected}/20 echoes injected mid-playback, ${echoLeaks} self-triggers`,
-  );
-  const rMin = Math.min(...rearm);
-  const rMax = Math.max(...rearm);
-  const sorted = [...rearm].sort((a, b) => a - b);
-  const pct = (p) => sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
-  record(
-    'REARM',
-    'Listener re-arms 85 ± 10 ms after playback',
-    rearm.length === 20 && rMin >= 75 && rMax <= 100,
-    `n=${rearm.length}, min=${rMin.toFixed(1)} p50=${pct(50).toFixed(1)} p95=${pct(95).toFixed(1)} max=${rMax.toFixed(1)} ms`,
+    'One reply per dictated query (20 cycles), no self-trigger',
+    selfTriggers === 0 && totalSpeaks === 20,
+    `${totalSpeaks} replies for 20 queries, ${selfTriggers} self-triggers`,
   );
   const lMax = Math.max(...edgeLatency);
   record(
@@ -497,7 +451,6 @@ try {
     lMax <= 150,
     `max=${lMax.toFixed(1)} ms, mean=${(edgeLatency.reduce((x, y) => x + y, 0) / edgeLatency.length).toFixed(1)} ms`,
   );
-  void answered;
 
   step('AC3 brevity presets');
   // ── AC3: Brevity across every preset in every language ──
@@ -619,12 +572,12 @@ try {
       firedTrials.every((t) => t.state === 'STATE_EMERGENCY' && words(t.text) <= 6),
     carFixture === null
       ? 'skipped: car fixture unavailable'
-      : `${firedTrials.length}/10 approaches detected; approach start → 880 Hz tone max ${approachMax.toFixed(0)} ms ` +
+      : `${firedTrials.length}/10 approaches detected; approach start → alert tone max ${approachMax.toFixed(0)} ms ` +
           `(includes detection frames at ≤4 FPS); alert "${firedTrials[0]?.text ?? '—'}"`,
   );
 
   step('VOICE native script + feedback');
-  // ── Devanagari transcript (hi-IN recogniser) is understood; a non-question shows feedback ──
+  // ── Devanagari transcript (e.g. from Wispr Flow) is understood; a non-question shows feedback ──
   await waitState('STATE_SILENT_IDLE', 20_000);
   const speaksBefore = (await audit()).speak.filter((e) => e.type === 'speak').length;
   await page.evaluate(() => window.__hear('बॉटल कहां है', 0.9));

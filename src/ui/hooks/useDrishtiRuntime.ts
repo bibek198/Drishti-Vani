@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import type { LanguageTag, SimulatorTriggerAction } from '../../contracts';
-import { SpeechIngestionBridge } from '../../engine/audio/speechIngestion';
 import {
   DrishtiRuntime,
-  defaultHandsFree,
   defaultSpeechMode,
   defaultVoiceLanguage,
   type RuntimeStatus,
@@ -23,7 +21,7 @@ function statusToAction(status: RuntimeStatus): AppAction {
     case 'mic':
       return { type: 'MIC_STATUS', active: status.active };
     case 'ready':
-      return { type: 'INIT_READY', backend: status.backend };
+      return { type: 'INIT_READY', backend: status.backend, detector: status.detector };
     case 'error':
       return { type: 'INIT_FAILED', error: status.code };
     case 'curtain':
@@ -54,12 +52,13 @@ function statusToAction(status: RuntimeStatus): AppAction {
 export interface DrishtiActions {
   toggleCurtain: () => void;
   setSpeechEngine: (mode: SpeechMode) => void;
-  setHandsFree: (handsFree: boolean) => void;
   setVoiceLanguage: (language: LanguageTag) => void;
-  /** Tap-to-ask: one listening session (also interrupts a reply). */
+  /** Ask: interrupts a reply and readies Wispr Flow (focus, earcon, spoken cue). */
   ask: () => void;
   retryCamera: () => void;
   injectQuery: (transcript: string, language?: LanguageTag) => void;
+  /** Speaks app-owned text (e.g. the privacy notice) through the audio mutex. */
+  speak: (text: string, language: LanguageTag) => Promise<string> | undefined;
   /** Hazard check on a real detected vehicle; false when none is in view. */
   checkHazard: () => boolean;
   triggerSimulator: (action: SimulatorTriggerAction) => void;
@@ -76,19 +75,13 @@ export interface DrishtiRuntimeHandle {
 /** Owns the runtime lifecycle and mirrors engine events into the reducer. */
 export function useDrishtiRuntime(): DrishtiRuntimeHandle {
   const [state, dispatch] = useReducer(appReducer, undefined, () =>
-    createInitialState(
-      defaultSpeechMode(),
-      SpeechIngestionBridge.isWebSpeechSupported(),
-      Date.now(),
-      { handsFree: defaultHandsFree(), voiceLanguage: defaultVoiceLanguage() },
-    ),
+    createInitialState(defaultSpeechMode(), Date.now(), { voiceLanguage: defaultVoiceLanguage() }),
   );
   const videoRef = useRef<HTMLVideoElement>(null);
   const wisprRef = useRef<HTMLInputElement>(null);
   const runtimeRef = useRef<DrishtiRuntime | null>(null);
   const initial = useRef({
     speechMode: state.ui.speechEngine,
-    handsFree: state.ui.handsFree,
     voiceLanguage: state.ui.voiceLanguage,
   });
 
@@ -150,9 +143,20 @@ export function useDrishtiRuntime(): DrishtiRuntimeHandle {
     window.addEventListener('keydown', unlock, true);
     window.addEventListener('input', unlock, true);
 
+    // Ask from the keyboard: Alt+A anywhere (also inside the Wispr field). Physical key code, so
+    // it works on any keyboard layout and on macOS where Option+A types "å".
+    const onAskShortcut = (event: KeyboardEvent): void => {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyA') {
+        event.preventDefault();
+        runtime.ask();
+      }
+    };
+    window.addEventListener('keydown', onAskShortcut);
+
     void runtime.start(video);
 
     return () => {
+      window.removeEventListener('keydown', onAskShortcut);
       window.removeEventListener('pointerdown', unlock, true);
       window.removeEventListener('keydown', unlock, true);
       window.removeEventListener('input', unlock, true);
@@ -175,11 +179,6 @@ export function useDrishtiRuntime(): DrishtiRuntimeHandle {
     dispatch({ type: 'SPEECH_ENGINE', mode });
   }, []);
 
-  const setHandsFree = useCallback((handsFree: boolean) => {
-    runtimeRef.current?.setHandsFree(handsFree);
-    dispatch({ type: 'SETTINGS', handsFree });
-  }, []);
-
   const setVoiceLanguage = useCallback((voiceLanguage: LanguageTag) => {
     runtimeRef.current?.setVoiceLanguage(voiceLanguage);
     dispatch({ type: 'SETTINGS', voiceLanguage });
@@ -197,6 +196,11 @@ export function useDrishtiRuntime(): DrishtiRuntimeHandle {
     runtimeRef.current?.injectQuery(transcript, language);
   }, []);
 
+  const speak = useCallback(
+    (text: string, language: LanguageTag) => runtimeRef.current?.audio.mutex.speak(text, language),
+    [],
+  );
+
   const checkHazard = useCallback(() => runtimeRef.current?.checkVehicleHazard() ?? false, []);
 
   const triggerSimulator = useCallback((action: SimulatorTriggerAction) => {
@@ -207,22 +211,22 @@ export function useDrishtiRuntime(): DrishtiRuntimeHandle {
     () => ({
       toggleCurtain,
       setSpeechEngine,
-      setHandsFree,
       setVoiceLanguage,
       ask,
       retryCamera,
       injectQuery,
+      speak,
       checkHazard,
       triggerSimulator,
     }),
     [
       toggleCurtain,
       setSpeechEngine,
-      setHandsFree,
       setVoiceLanguage,
       ask,
       retryCamera,
       injectQuery,
+      speak,
       checkHazard,
       triggerSimulator,
     ],

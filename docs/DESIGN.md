@@ -61,7 +61,7 @@ screen, dot-matrix display type and a single red accent. All tokens are CSS cust
 | DictationField       | The visible Wispr Flow target ("Ask Drishti-Vani")                                                                                                   |
 | TestBench            | Language segmented control, equal-height tiles with Edge / Cloud / Voice command / Safety badges, disabled-with-explanation states                   |
 | ActionBar            | Phone thumb zone: Tests, Ask, Parda                                                                                                                  |
-| SettingsSheet        | Input mode, hands-free, voice language, theme, contrast                                                                                              |
+| SettingsSheet        | Wispr Flow (desktop/phone), reply language, theme, contrast                                                                                          |
 | Toast                | Short event messages (e.g. "No vehicle in view")                                                                                                     |
 
 ## States

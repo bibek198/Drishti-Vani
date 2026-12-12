@@ -1,15 +1,39 @@
 # One command: `docker compose up --build`, then open http://localhost:3000
 # No .env or API key is required. Camera and microphone work because localhost is a
 # secure context in browsers.
+#
+# Cloud inspection (optional): put GEMINI_API_KEY (and optionally GEMINI_MODEL) in a .env
+# file next to this one, or export them. Spoken replies in languages the device has no voice
+# for use Sarvam when SARVAM_API_KEY is set. Only the `server` container receives the keys;
+# the browser bundle never does. nginx in `drishti-vani` forwards /api to `server`.
 services:
   drishti-vani:
     build:
       context: .
-      args:
-        # Optional; read from the shell or a .env file if present, empty otherwise.
-        VITE_GEMINI_API_KEY: ${VITE_GEMINI_API_KEY:-}
-        VITE_GEMINI_MODEL: ${VITE_GEMINI_MODEL:-}
     image: drishti-vani:latest
     ports:
       - '3000:3000'
+    depends_on:
+      - server
+    restart: unless-stopped
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: drishti-vani-server:latest
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-20}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-}
+      TTS_RATE_LIMIT_PER_MINUTE: ${TTS_RATE_LIMIT_PER_MINUTE:-60}
+      # Behind nginx: take the client IP from X-Forwarded-For for the per-IP backstop limit.
+      TRUST_PROXY: '1'
+    # Reachable only from the nginx container, not published on the host.
+    expose:
+      - '8787'
     restart: unless-stopped

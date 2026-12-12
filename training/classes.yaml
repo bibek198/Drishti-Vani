@@ -1,0 +1,140 @@
+# Drishti-Vani India detector: the single source of truth for class IDs.
+#
+# IDs are STABLE. Never renumber or reuse an ID: trained weights, exported models, the web
+# loader's classes.json and the Android label file all index by ID. To retire a class, keep its
+# slot and rename it to `reserved_<n>`. To add a class, append it with the next free ID.
+#
+# 0–39 are the Phase 2 classes from docs/V2-FIXES-AND-WORKFLOW.md, in the doc's order.
+# 40+ are the "remaining useful COCO indoor classes" (plus traffic_light, which IDD labels).
+version: 1
+
+names:
+  0: person
+  1: car
+  2: bus
+  3: truck
+  4: auto_rickshaw
+  5: e_rickshaw
+  6: motorcycle_scooter
+  7: bicycle
+  8: cycle_rickshaw
+  9: tractor
+  10: handcart
+  11: cow_buffalo
+  12: dog
+  13: pole
+  14: bollard
+  15: pothole
+  16: open_drain_manhole
+  17: speed_breaker
+  18: stairs_up
+  19: stairs_down
+  20: kerb_drop
+  21: water_logging
+  22: debris
+  23: low_branch_wire
+  24: signboard_low
+  25: door
+  26: chair
+  27: table
+  28: sofa
+  29: bed
+  30: bottle
+  31: glass_cup
+  32: plate
+  33: phone
+  34: keys
+  35: spectacles
+  36: bag
+  37: medicine_strip
+  38: currency_note
+  39: coin
+  40: tv
+  41: laptop
+  42: toilet
+  43: sink
+  44: refrigerator
+  45: microwave
+  46: oven
+  47: book
+  48: clock
+  49: umbrella
+  50: bowl
+  51: potted_plant
+  52: bench
+  53: remote
+  54: keyboard
+  55: mouse
+  56: scissors
+  57: toothbrush
+  58: traffic_light
+
+# Semantic groups used by the hazard engine (docs §2.2 point 7) and by eval.py reports.
+# Every class belongs to exactly one group.
+groups:
+  person: [person]
+  vehicle:
+    [
+      car,
+      bus,
+      truck,
+      auto_rickshaw,
+      e_rickshaw,
+      motorcycle_scooter,
+      bicycle,
+      cycle_rickshaw,
+      tractor,
+      handcart,
+    ]
+  animal: [cow_buffalo, dog]
+  ground_hazard:
+    [
+      pothole,
+      open_drain_manhole,
+      speed_breaker,
+      stairs_up,
+      stairs_down,
+      kerb_drop,
+      water_logging,
+      debris,
+    ]
+  head_height: [low_branch_wire, signboard_low]
+  street_furniture: [pole, bollard, bench, traffic_light]
+  indoor_furniture: [door, chair, table, sofa, bed, toilet, sink, refrigerator]
+  personal_item:
+    [
+      bottle,
+      glass_cup,
+      plate,
+      phone,
+      keys,
+      spectacles,
+      bag,
+      medicine_strip,
+      currency_note,
+      coin,
+      tv,
+      laptop,
+      microwave,
+      oven,
+      book,
+      clock,
+      umbrella,
+      bowl,
+      potted_plant,
+      remote,
+      keyboard,
+      mouse,
+      scissors,
+      toothbrush,
+    ]
+
+# Phase 2 acceptance criteria (docs, PHASE 2). eval.py reads these.
+acceptance:
+  map50_min: 0.70
+  # Recall measured at IoU 0.5 and the deployment confidence threshold below.
+  recall_min:
+    auto_rickshaw: 0.90
+  deploy_conf: 0.35
+  latency_ms_max: 120
+  fps_min: 10

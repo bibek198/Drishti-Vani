@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Volume-key filtering, plus reading and tapping the Wispr Flow "Flow Bubble" during Ask
+  (Wispr Flow is the app's only speech input and has no API). typeWindowsChanged keeps the
+  window list fresh for getWindows(); events themselves are ignored.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowsChanged|typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRequestFilterKeyEvents|flagRetrieveInteractiveWindows|flagReportViewIds"
+    android:canPerformGestures="true"
+    android:canRequestFilterKeyEvents="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/a11y_service_description"
+    android:isAccessibilityTool="true"
+    android:notificationTimeout="200"
+    android:summary="@string/a11y_service_summary" />

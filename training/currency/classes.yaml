@@ -1,0 +1,126 @@
+# Drishti-Vani currency classifier: the single source of truth for class IDs.
+#
+# Same rules as ../classes.yaml: IDs are STABLE, never renumber or reuse one. Retire a class by
+# renaming it `reserved_<n>`; append new classes with the next free ID. Loadable with
+# common.load_classes("currency/classes.yaml").
+#
+# Naming: <note|coin>_<rupees>_<series>_<side>
+#   series  new = Mahatma Gandhi New Series notes (2016 onward) / 2019 coin series
+#           old = Mahatma Gandhi Series notes and earlier coin designs that are still legal tender
+#   side    front = portrait side of a note, Ashoka Lion side of a coin
+#           back  = reverse (motif side of a note, denomination side of a coin)
+# ₹2000 (note_2000_new_*) was withdrawn from circulation in 2023 but is still legal tender; the
+# app says so when it sees one. Old ₹500/₹1000 notes were demonetised in 2016 and are kept as
+# reject classes, with toy "Children Bank" notes, so they are never read as money.
+version: 1
+
+names:
+  0: note_10_new_front
+  1: note_10_new_back
+  2: note_20_new_front
+  3: note_20_new_back
+  4: note_50_new_front
+  5: note_50_new_back
+  6: note_100_new_front
+  7: note_100_new_back
+  8: note_200_new_front
+  9: note_200_new_back
+  10: note_500_new_front
+  11: note_500_new_back
+  12: note_2000_new_front
+  13: note_2000_new_back
+  14: note_10_old_front
+  15: note_10_old_back
+  16: note_20_old_front
+  17: note_20_old_back
+  18: note_50_old_front
+  19: note_50_old_back
+  20: note_100_old_front
+  21: note_100_old_back
+  22: coin_1_new_front
+  23: coin_1_new_back
+  24: coin_2_new_front
+  25: coin_2_new_back
+  26: coin_5_new_front
+  27: coin_5_new_back
+  28: coin_10_new_front
+  29: coin_10_new_back
+  30: coin_20_new_front
+  31: coin_20_new_back
+  32: coin_1_old_front
+  33: coin_1_old_back
+  34: coin_2_old_front
+  35: coin_2_old_back
+  36: coin_5_old_front
+  37: coin_5_old_back
+  38: coin_10_old_front
+  39: coin_10_old_back
+  40: demonetised_500_old
+  41: demonetised_1000
+  42: toy_note
+  43: other_currency
+  44: background
+
+groups:
+  note_new:
+    - note_10_new_front
+    - note_10_new_back
+    - note_20_new_front
+    - note_20_new_back
+    - note_50_new_front
+    - note_50_new_back
+    - note_100_new_front
+    - note_100_new_back
+    - note_200_new_front
+    - note_200_new_back
+    - note_500_new_front
+    - note_500_new_back
+    - note_2000_new_front
+    - note_2000_new_back
+  note_old:
+    - note_10_old_front
+    - note_10_old_back
+    - note_20_old_front
+    - note_20_old_back
+    - note_50_old_front
+    - note_50_old_back
+    - note_100_old_front
+    - note_100_old_back
+  coin_new:
+    - coin_1_new_front
+    - coin_1_new_back
+    - coin_2_new_front
+    - coin_2_new_back
+    - coin_5_new_front
+    - coin_5_new_back
+    - coin_10_new_front
+    - coin_10_new_back
+    - coin_20_new_front
+    - coin_20_new_back
+  coin_old:
+    - coin_1_old_front
+    - coin_1_old_back
+    - coin_2_old_front
+    - coin_2_old_back
+    - coin_5_old_front
+    - coin_5_old_back
+    - coin_10_old_front
+    - coin_10_old_back
+  reject:
+    - demonetised_500_old
+    - demonetised_1000
+    - toy_note
+    - other_currency
+    - background
+
+# Acceptance criteria for the on-device classifier (see README.md, "Acceptance").
+acceptance:
+  # Top-1 on the held-out test split, after merging front/back and series to a denomination.
+  denomination_top1_min: 0.98
+  # Every denomination, including worn and folded notes.
+  denomination_recall_min: 0.95
+  # Reject classes read as money (toy, demonetised, foreign): at most 1 in 200.
+  reject_false_accept_max: 0.005
+  # Below this softmax score the app treats the crop as low confidence and asks for a re-shot.
+  deploy_conf: 0.85
+  latency_ms_max: 40

@@ -8,34 +8,34 @@ world, not just in a browser tab.
 
 ## 1. What you need
 
-| Item                                         | Why                                                           | Notes                                                                                                                                                    |
-| -------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Android phone + Chrome**                   | Main test device                                              | Web Speech (`hi-IN`) and vibration both work. iPhone Safari has no vibration and less reliable speech recognition. A mid-range phone is the honest test. |
-| **Mac + Chrome + webcam**                    | Desktop / Wispr Flow demo                                     | Run via Docker or `npm run dev`.                                                                                                                         |
-| **Wispr Flow** (installed, signed in)        | Primary voice input on desktop                                | Dictation types into the app's hidden input; no Enter needed.                                                                                            |
-| **One earbud or bone-conduction headphones** | Realistic for a blind user; stops the speaker feeding the mic | The app already blocks its own echo, but this keeps the room quiet.                                                                                      |
-| **Small Bluetooth speaker** (filming only)   | So the audience hears replies                                 | Pair to the phone only while recording.                                                                                                                  |
-| **Neck lanyard or chest phone mount**        | Hands-free, camera facing forward                             | Hold the phone at chest height, not waist.                                                                                                               |
-| **Props**                                    | Things COCO-SSD recognises                                    | Water bottle, chair, cup, backpack, a laptop, a person walking in.                                                                                       |
-| **₹100 / ₹500 note, medicine strip**         | Cloud reading demo                                            | Needs the Gemini key (below).                                                                                                                            |
-| **Safe "vehicle"**                           | Emergency alert demo                                          | See section 4. Never real traffic.                                                                                                                       |
-| **Second phone or camera**                   | Film the scene                                                | Combine with the phone's screen recording later.                                                                                                         |
-| **Gemini key** (optional)                    | Currency / medicine reading                                   | Google AI Studio. Restrict it to `https://bibek198.github.io/*` and `http://localhost:3000/*`. Set `VITE_GEMINI_MODEL` to a current Flash model.         |
+| Item                                         | Why                                                           | Notes                                                                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Android phone + Chrome**                   | Main test device                                              | Install Wispr Flow (the only voice input) and turn on its bubble. Vibration works; iPhone Safari has none. A mid-range phone is the honest test. |
+| **Mac + Chrome + webcam**                    | Desktop / Wispr Flow demo                                     | Run via Docker or `npm run dev`.                                                                                                                 |
+| **Wispr Flow** (installed, signed in)        | Primary voice input on desktop                                | Dictation types into the app's hidden input; no Enter needed.                                                                                    |
+| **One earbud or bone-conduction headphones** | Realistic for a blind user; stops the speaker feeding the mic | The app already blocks its own echo, but this keeps the room quiet.                                                                              |
+| **Small Bluetooth speaker** (filming only)   | So the audience hears replies                                 | Pair to the phone only while recording.                                                                                                          |
+| **Neck lanyard or chest phone mount**        | Hands-free, camera facing forward                             | Hold the phone at chest height, not waist.                                                                                                       |
+| **Props**                                    | Things COCO-SSD recognises                                    | Water bottle, chair, cup, backpack, a laptop, a person walking in.                                                                               |
+| **₹100 / ₹500 note, medicine strip**         | Cloud reading demo                                            | Needs the Gemini key (below).                                                                                                                    |
+| **Safe "vehicle"**                           | Emergency alert demo                                          | See section 4. Never real traffic.                                                                                                               |
+| **Second phone or camera**                   | Film the scene                                                | Combine with the phone's screen recording later.                                                                                                 |
+| **Gemini key** (optional)                    | Currency / medicine reading                                   | Google AI Studio. Goes in `.env` as `GEMINI_API_KEY` for the proxy (Docker or `npm run dev:server`), never in the browser.                       |
 
-Turning the cloud on for the live site: repo **Settings → Secrets and variables → Actions**.
-Add secret `VITE_GEMINI_API_KEY`, add variable `VITE_GEMINI_MODEL`, then push or re-run CI.
-The key is readable in the public site, which is why the domain restriction matters. Without a
-key the cloud buttons say **"key not set"**; that is fine to show.
+The key lives only on the proxy server. For the cloud demo, run `docker compose up --build`
+with `GEMINI_API_KEY` in `.env` and open `http://localhost:3000`. The GitHub Pages site has the
+cloud off; to turn it on, host `server/` somewhere, add the Pages origin to `ALLOWED_ORIGINS`,
+and set the repo variable `VITE_API_BASE_URL`. Without a key the app says **"cloud
+unavailable"**; that is fine to show.
 
 ## 2. First-run setup on the phone
 
 1. Open the phone URL in Chrome. Allow **camera** and **microphone**.
 2. Wait for the green **CAMERA ACTIVE • SILENT WATCHING** pill (first load downloads the model;
    later loads are fast). You feel one short buzz.
-3. Tap anywhere once. This enables sound. In the header choose **Web Speech** (on phones it is
-   in the second header row), then tap the big **Ask** button and speak. For continuous
-   listening, open **Settings → Hands-free listening**. Pick **Settings → Voice language**
-   to match how you speak (Hindi, Gujarati, or English + Hinglish).
+3. Tap anywhere once. This enables sound. Tap the big **Ask** button, wait for "Wispr Flow
+   bubble se boliye", and speak through the Wispr Flow bubble. Pick **Settings → Reply
+   language** to match how you speak.
 4. Optional: collapse the **Simulator controls** panel to give the camera more room.
 
 ## 3. Test protocol (run before filming)
@@ -90,25 +90,25 @@ Never test with real traffic or with a blindfolded person near vehicles.
 
 ### Suggested storyboard (about 2.5 minutes)
 
-| Time      | Scene                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0:00–0:15 | **Problem:** assistive apps narrate constantly; blind users need quiet and safety.                                                         |
-| 0:15–0:35 | **Silent walk:** corridor, phone on lanyard, nothing spoken for 15 s.                                                                      |
-| 0:35–1:05 | **Path check:** _"Samne rasta saaf hai?"_ → blocked + detour. Show the transcript latency.                                                 |
-| 1:05–1:35 | **Memory + languages:** bottle recall after turning away; a Gujarati question.                                                             |
-| 1:35–2:00 | **Emergency:** car video or bicycle → beep, alert, red screen.                                                                             |
-| 2:00–2:15 | **Privacy:** _"Parda lagao"_ → screen black, voice confirms.                                                                               |
-| 2:15–2:35 | **Desktop + Wispr Flow:** code-mixed dictation; the evaluator HUD and test bench.                                                          |
-| 2:35–2:50 | **Numbers:** 85 ms mic re-arm, 0 echo self-triggers in 20 cycles, no memory growth over 5 minutes, WCAG AAA contrast (from `npm run e2e`). |
+| Time      | Scene                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0:00–0:15 | **Problem:** assistive apps narrate constantly; blind users need quiet and safety.                                                          |
+| 0:15–0:35 | **Silent walk:** corridor, phone on lanyard, nothing spoken for 15 s.                                                                       |
+| 0:35–1:05 | **Path check:** _"Samne rasta saaf hai?"_ → blocked + detour. Show the transcript latency.                                                  |
+| 1:05–1:35 | **Memory + languages:** bottle recall after turning away; a Gujarati question.                                                              |
+| 1:35–2:00 | **Emergency:** car video or bicycle → beep, alert, red screen.                                                                              |
+| 2:00–2:15 | **Privacy:** _"Parda lagao"_ → screen black, voice confirms.                                                                                |
+| 2:15–2:35 | **Desktop + Wispr Flow:** code-mixed dictation; the evaluator HUD and test bench.                                                           |
+| 2:35–2:50 | **Numbers:** one reply per query and 0 self-triggers in 20 cycles, no memory growth over 5 minutes, WCAG AAA contrast (from `npm run e2e`). |
 
 ## 6. Troubleshooting
 
-| Symptom                    | Fix                                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Stuck on "INITIALIZING"    | Allow camera in site settings; first load needs internet for the model.                              |
-| "CAMERA NEEDS HTTPS"       | Use the GitHub Pages URL or `localhost`, not a LAN IP.                                               |
-| No sound                   | Tap the screen once; check the phone is not on silent; Bluetooth speaker connected.                  |
-| Badge says WEB SPEECH: OFF | Tap the badge twice (off/on), or reload and allow the microphone.                                    |
-| Answers twice              | Only one input should run: Wispr Flow on desktop, Web Speech on the phone.                           |
-| Low FPS (see HUD strip)    | Close other apps; keep the phone cool; good lighting helps detection.                                |
-| Port 3000 busy (Docker)    | Stop whatever uses it, or change the left side of `ports` in `docker-compose.yml`, e.g. `3100:3000`. |
+| Symptom                 | Fix                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| Stuck on "INITIALIZING" | Allow camera in site settings; first load needs internet for the model.                              |
+| "CAMERA NEEDS HTTPS"    | Use the GitHub Pages URL or `localhost`, not a LAN IP.                                               |
+| No sound                | Tap the screen once; check the phone is not on silent; Bluetooth speaker connected.                  |
+| Says WISPR · PRESS ASK  | The Ask field lost focus: press Ask (or Alt+A) before speaking with Wispr Flow.                      |
+| Nothing after dictating | Check Wispr Flow is signed in and its bubble/hotkey is on; text must land in the Ask field.          |
+| Low FPS (see HUD strip) | Close other apps; keep the phone cool; good lighting helps detection.                                |
+| Port 3000 busy (Docker) | Stop whatever uses it, or change the left side of `ports` in `docker-compose.yml`, e.g. `3100:3000`. |

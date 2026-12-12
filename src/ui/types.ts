@@ -50,7 +50,6 @@ export interface AnswerView {
   inputMethod: InputMethod | null;
   speechEngine: SpeechMode;
   mic: MicStatus;
-  handsFree: boolean;
   audioUnlocked: boolean;
   initError: InitErrorCode | null;
   hazardWarning: string | null;
@@ -58,9 +57,7 @@ export interface AnswerView {
 
 export interface SettingsView {
   speechEngine: SpeechMode;
-  webSpeechSupported: boolean;
   voiceLanguage: LanguageTag;
-  handsFree: boolean;
   theme: ThemePreference;
   contrast: ContrastPreference;
 }
@@ -68,7 +65,6 @@ export interface SettingsView {
 export interface SettingsActions {
   onSpeechEngineChange: (mode: SpeechMode) => void;
   onVoiceLanguageChange: (language: LanguageTag) => void;
-  onHandsFreeChange: (handsFree: boolean) => void;
   onThemeChange: (theme: ThemePreference) => void;
   onContrastChange: (contrast: ContrastPreference) => void;
 }
