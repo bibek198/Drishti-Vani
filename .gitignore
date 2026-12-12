@@ -33,9 +33,6 @@ android/captures
 android/*.iml
 android/app/*.iml
 
-# agent worktrees
-.claude/worktrees/
-
 # training virtualenv
 training/.venv/
 training/.venv-export/

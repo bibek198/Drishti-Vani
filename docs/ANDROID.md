@@ -34,21 +34,21 @@ off and logs "Detector model missing".
 
 ## Architecture
 
-| Area | Class | Notes |
-|---|---|---|
-| Foreground service | `service/DrishtiService` | `LifecycleService`, types `camera\|microphone\|location`, persistent notification with a Stop action. Owns everything below. |
-| Volume keys (primary) | `MediaSessionCompat` + `VolumeProviderCompat` in `DrishtiService` | Remote playback, so the system sends volume keys to `onAdjustVolume` even with the screen off. `VolumeKeyAdapter` turns ±1/0 into press/release edges. |
-| Volume keys (fallback) | `service/DrishtiAccessibilityService` | `FLAG_REQUEST_FILTER_KEY_EVENTS`. Filters keys only while `DrishtiService` runs, so with Drishti off the keys behave normally. |
-| Pattern decoding | `triggers/PressPatternDetector` | Pure Kotlin, injectable `Clock` and `Scheduler`, fully unit-tested. |
-| Earbud button | `triggers/MediaButtonPatternDetector` | Double press within 600 ms gives Ask. Same MediaSession. |
-| Feedback | `feedback/TriggerFeedback` | A distinct haptic and `ToneGenerator` earcon per action, on the accessibility stream. |
-| Speech out | `speech/AudioArbiter` + `speech/Speaker` | One owner of the speaker: DANGER > CAUTION > ANSWER > INFO, TTL per item, mic gate. TTS is hi-IN with en-IN fallback. |
-| Speech in | **Wispr Flow only** | No `SpeechRecognizer` anywhere. `ask/AskActivity` focuses a text field and `DrishtiAccessibilityService` taps the Wispr Flow bubble (`ask/wispr/BubbleLocator`), so Wispr Flow dictates into the field. |
-| Ask | `ask/AskController` → `ask/AskActivity` → `ask/ProxyQueryHandler` | Over the lock screen: "Boliye" → bubble tap → text auto-submits after 1.2 s idle (`AutoSubmitDebouncer`) → the proxy's `/api/inspect` answers with the current camera frame (`FrameGrabber`). A missing bubble or accessibility service is explained by voice. |
-| SOS | `sos/SosController` | `LocationFetcher` → `SmsSender` → "Madad ka message bhej diya. 112 call karne ke liye volume up dabaiye." → **volume-up within 10 s** calls 112, volume-down or silence cancels (`SosConfirmGate`) → `EmergencyCaller`. |
-| Perception | `perception/CameraController` → `HazardPerceptionPipeline` | CameraX 1280×720, keep-only-latest → `AdaptiveFpsPacer` (faster while walking, slower on power save) → `LiteRtYoloDetector` (`YoloDecoder`) → `hazard/SpatialTracker` → `hazard/HazardEngine` (port of the web engine: TTC, persistence, corridor, ego-motion from `sensors/EgoMotionSensor`) → `hazard/HazardCallout`. |
-| Hazard output | `feedback/PannedEarcon` + `TriggerFeedback.hazard` | Stereo-panned earcon toward the hazard (DANGER two 1 kHz pulses, CAUTION one softer pulse), haptics, then the ≤ 5-word alert at DANGER/CAUTION priority. |
-| Settings | `SettingsActivity`, `AccessibilityExplainActivity` | TalkBack-first: 64 dp targets, headings, a live region instead of toasts. |
+| Area                   | Class                                                             | Notes                                                                                                                                                                                                                                                                                                                   |
+| ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Foreground service     | `service/DrishtiService`                                          | `LifecycleService`, types `camera\|microphone\|location`, persistent notification with a Stop action. Owns everything below.                                                                                                                                                                                            |
+| Volume keys (primary)  | `MediaSessionCompat` + `VolumeProviderCompat` in `DrishtiService` | Remote playback, so the system sends volume keys to `onAdjustVolume` even with the screen off. `VolumeKeyAdapter` turns ±1/0 into press/release edges.                                                                                                                                                                  |
+| Volume keys (fallback) | `service/DrishtiAccessibilityService`                             | `FLAG_REQUEST_FILTER_KEY_EVENTS`. Filters keys only while `DrishtiService` runs, so with Drishti off the keys behave normally.                                                                                                                                                                                          |
+| Pattern decoding       | `triggers/PressPatternDetector`                                   | Pure Kotlin, injectable `Clock` and `Scheduler`, fully unit-tested.                                                                                                                                                                                                                                                     |
+| Earbud button          | `triggers/MediaButtonPatternDetector`                             | Double press within 600 ms gives Ask. Same MediaSession.                                                                                                                                                                                                                                                                |
+| Feedback               | `feedback/TriggerFeedback`                                        | A distinct haptic and `ToneGenerator` earcon per action, on the accessibility stream.                                                                                                                                                                                                                                   |
+| Speech out             | `speech/AudioArbiter` + `speech/Speaker`                          | One owner of the speaker: DANGER > CAUTION > ANSWER > INFO, TTL per item, mic gate. TTS is hi-IN with en-IN fallback.                                                                                                                                                                                                   |
+| Speech in              | **Wispr Flow only**                                               | No `SpeechRecognizer` anywhere. `ask/AskActivity` focuses a text field and `DrishtiAccessibilityService` taps the Wispr Flow bubble (`ask/wispr/BubbleLocator`), so Wispr Flow dictates into the field.                                                                                                                 |
+| Ask                    | `ask/AskController` → `ask/AskActivity` → `ask/ProxyQueryHandler` | Over the lock screen: "Boliye" → bubble tap → text auto-submits after 1.2 s idle (`AutoSubmitDebouncer`) → the proxy's `/api/inspect` answers with the current camera frame (`FrameGrabber`). A missing bubble or accessibility service is explained by voice.                                                          |
+| SOS                    | `sos/SosController`                                               | `LocationFetcher` → `SmsSender` → "Madad ka message bhej diya. 112 call karne ke liye volume up dabaiye." → **volume-up within 10 s** calls 112, volume-down or silence cancels (`SosConfirmGate`) → `EmergencyCaller`.                                                                                                 |
+| Perception             | `perception/CameraController` → `HazardPerceptionPipeline`        | CameraX 1280×720, keep-only-latest → `AdaptiveFpsPacer` (faster while walking, slower on power save) → `LiteRtYoloDetector` (`YoloDecoder`) → `hazard/SpatialTracker` → `hazard/HazardEngine` (port of the web engine: TTC, persistence, corridor, ego-motion from `sensors/EgoMotionSensor`) → `hazard/HazardCallout`. |
+| Hazard output          | `feedback/PannedEarcon` + `TriggerFeedback.hazard`                | Stereo-panned earcon toward the hazard (DANGER two 1 kHz pulses, CAUTION one softer pulse), haptics, then the ≤ 5-word alert at DANGER/CAUTION priority.                                                                                                                                                                |
+| Settings               | `SettingsActivity`, `AccessibilityExplainActivity`                | TalkBack-first: 64 dp targets, headings, a live region instead of toasts.                                                                                                                                                                                                                                               |
 
 ### Trigger rules (PressPatternDetector)
 
@@ -69,17 +69,17 @@ holding a key does not ramp the volume (each hold counts as one step).
 
 ## Permissions and why
 
-| Permission | Why | When requested |
-|---|---|---|
-| `RECORD_AUDIO` | Foreground-service type only; Drishti never records (Wispr Flow hears the question) | Settings → Allow permissions (required to start) |
-| `CAMERA` | Hazard perception with the screen off | Settings |
-| `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` | Location link in the SOS SMS | Settings |
-| `SEND_SMS` | SOS SMS to saved contacts. Works without data | Settings |
-| `CALL_PHONE` | Call 112, only after the volume-up confirmation | Settings |
-| `POST_NOTIFICATIONS` (13+) | The persistent service notification with Stop | Settings |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CAMERA`, `_MICROPHONE`, `_LOCATION` | Run the service with those types (install-time) | — |
-| `VIBRATE` | Trigger haptics (install-time) | — |
-| `BIND_ACCESSIBILITY_SERVICE` (on the service) | Optional volume-key fallback, enabled by the user in system settings | Via the explanation screen |
+| Permission                                                                    | Why                                                                                 | When requested                                   |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `RECORD_AUDIO`                                                                | Foreground-service type only; Drishti never records (Wispr Flow hears the question) | Settings → Allow permissions (required to start) |
+| `CAMERA`                                                                      | Hazard perception with the screen off                                               | Settings                                         |
+| `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`                             | Location link in the SOS SMS                                                        | Settings                                         |
+| `SEND_SMS`                                                                    | SOS SMS to saved contacts. Works without data                                       | Settings                                         |
+| `CALL_PHONE`                                                                  | Call 112, only after the volume-up confirmation                                     | Settings                                         |
+| `POST_NOTIFICATIONS` (13+)                                                    | The persistent service notification with Stop                                       | Settings                                         |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CAMERA`, `_MICROPHONE`, `_LOCATION` | Run the service with those types (install-time)                                     | —                                                |
+| `VIBRATE`                                                                     | Trigger haptics (install-time)                                                      | —                                                |
+| `BIND_ACCESSIBILITY_SERVICE` (on the service)                                 | Optional volume-key fallback, enabled by the user in system settings                | Via the explanation screen                       |
 
 Not requested: `READ_CONTACTS` (the phone picker grants one-row access),
 `ACCESS_BACKGROUND_LOCATION` (the service is started from the foreground with type `location`),
@@ -128,35 +128,35 @@ Setup: a real phone running Android 10 or newer, a SIM card, TalkBack on, one em
 saved, all permissions allowed, and Drishti started from settings.
 
 1. [ ] **Triple press, screen off and locked, 20 of 20.** Lock the phone and wait for the screen
-   to go off. Press volume-down 3 times quickly. Expect the Ask earcon and haptic, "Boliye",
-   and the Wispr Flow bubble starting by itself. Say "saamne kya hai"; about 1.2 s after you
-   stop, hear a cloud answer about the scene. Repeat 20 times. If the bubble is not tapped,
-   expect the spoken fix-it line (Wispr Flow off / Drishti accessibility off).
+       to go off. Press volume-down 3 times quickly. Expect the Ask earcon and haptic, "Boliye",
+       and the Wispr Flow bubble starting by itself. Say "saamne kya hai"; about 1.2 s after you
+       stop, hear a cloud answer about the scene. Repeat 20 times. If the bubble is not tapped,
+       expect the spoken fix-it line (Wispr Flow off / Drishti accessibility off).
 2. [ ] **Volume restored.** Before and after the 20 tries, the media and accessibility volumes
-   are unchanged.
+       are unchanged.
 3. [ ] **Single presses still work.** One volume-up press raises the volume once, after about
-   1.2 s. Two presses raise it two steps.
+       1.2 s. Two presses raise it two steps.
 4. [ ] **Repeat.** Volume-up 3 times repeats the last answer. With no answer yet, it says
-   "अभी तक कोई जवाब नहीं है".
+       "अभी तक कोई जवाब नहीं है".
 5. [ ] **TalkBack chord untouched.** Hold volume-up and volume-down together for 3 s. TalkBack
-   toggles as usual, Drishti does nothing, and there is no SOS.
+       toggles as usual, Drishti does nothing, and there is no SOS.
 6. [ ] **SOS.** Hold volume-down for 3 s with the screen off. Expect the SOS haptic and tone,
-   then within about 10 s the contact receives an SMS with a working Google Maps link. Repeat
-   in airplane mode with only the cellular radio on (no data): the SMS is still sent.
+       then within about 10 s the contact receives an SMS with a working Google Maps link. Repeat
+       in airplane mode with only the cellular radio on (no data): the SMS is still sent.
 7. [ ] **112 prompt.** After SOS, hear the prompt to press volume-up. Press volume-down, or
-   wait 10 s: no call. (Only on a test line, or use Test SOS, which never dials: press
-   volume-up and hear the test message instead of a call.)
+       wait 10 s: no call. (Only on a test line, or use Test SOS, which never dials: press
+       volume-up and hear the test message instead of a call.)
 8. [ ] **Test SOS button.** The contact gets an SMS marked "TEST, please ignore". There is no
-   call even after volume-up.
+       call even after volume-up.
 9. [ ] **Earbud.** With wired or Bluetooth earbuds, a double press asks. A single press does
-   nothing harmful.
+       nothing harmful.
 10. [ ] **30 minutes screen-off.** Leave the phone locked for 30 min with the service running.
-    The triple press still works, the notification is still shown, and the camera still runs
-    (logcat `HazardPipeline` keeps logging frames, and a car approaching still alerts).
+        The triple press still works, the notification is still shown, and the camera still runs
+        (logcat `HazardPipeline` keeps logging frames, and a car approaching still alerts).
 11. [ ] **Stop.** "Stop Drishti" in the notification stops the service. Volume keys behave
-    normally again, including with the accessibility fallback enabled.
+        normally again, including with the accessibility fallback enabled.
 12. [ ] **TalkBack walk-through.** Every control on both screens is reachable by swiping, has a
-    spoken label, and the headings are navigable.
+        spoken label, and the headings are navigable.
 
 ## Not done yet
 
@@ -170,6 +170,7 @@ saved, all permissions allowed, and Drishti started from settings.
 - Indic TTS: the Android app uses the device TTS; the web app's Sarvam voices are not wired here.
 - No boot auto-start: Android forbids camera and microphone access from a foreground service
   started at boot. The service resumes when the settings screen opens if it was left on.
+
 ## Assumption to verify on devices
 
 AOSP `MediaSessionService` dispatches volume keys to the active remote session as ±1 on every

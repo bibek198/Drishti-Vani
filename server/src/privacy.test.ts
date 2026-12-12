@@ -40,7 +40,9 @@ describe('proxy privacy', () => {
       'success',
       () =>
         new Response(
-          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'A strip of Dolo 650.' }] } }] }),
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'A strip of Dolo 650.' }] } }],
+          }),
           { status: 200 },
         ),
     ],

@@ -38,7 +38,10 @@ export function expandFaceBox(box: FaceBox, canvasWidth: number, canvasHeight: n
 
 /** Mosaic block size for a region, so it ends up ~MOSAIC_BLOCKS_ACROSS blocks wide. */
 export function mosaicBlockSize(region: FaceBox): number {
-  return Math.max(MIN_BLOCK_PX, Math.ceil(Math.max(region.width, region.height) / MOSAIC_BLOCKS_ACROSS));
+  return Math.max(
+    MIN_BLOCK_PX,
+    Math.ceil(Math.max(region.width, region.height) / MOSAIC_BLOCKS_ACROSS),
+  );
 }
 
 /**

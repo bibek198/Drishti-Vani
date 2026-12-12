@@ -10,8 +10,7 @@ import {
 /** Appends the Verhoeff check digit, so tests use valid numbers without real people's data. */
 const withCheck = (body: string): string => `${body}${verhoeffCheckDigit(body)}`;
 /** A Verhoeff-INVALID variant: the correct check digit plus one (mod 10). */
-const withWrongCheck = (body: string): string =>
-  `${body}${(verhoeffCheckDigit(body) + 1) % 10}`;
+const withWrongCheck = (body: string): string => `${body}${(verhoeffCheckDigit(body) + 1) % 10}`;
 const group4 = (digits: string): string => digits.replace(/(\d{4})(?=\d)/gu, '$1 ');
 
 const AADHAAR = withCheck('23456789012'); // 12 digits, starts with 2

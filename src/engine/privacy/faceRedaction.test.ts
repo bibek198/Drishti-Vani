@@ -13,7 +13,9 @@ import type { FaceBox, FaceDetector } from './types';
 describe('pixelateRgba', () => {
   it('replaces each block with its average colour and makes it opaque', () => {
     // 2×2 image, block 2: one cell averaging four pixels.
-    const data = new Uint8ClampedArray([0, 0, 0, 0, 100, 100, 100, 255, 200, 0, 0, 255, 100, 40, 20, 255]);
+    const data = new Uint8ClampedArray([
+      0, 0, 0, 0, 100, 100, 100, 255, 200, 0, 0, 255, 100, 40, 20, 255,
+    ]);
     pixelateRgba(data, 2, 2, 2);
     for (let i = 0; i < 4; i++) {
       expect(Array.from(data.slice(i * 4, i * 4 + 4))).toEqual([100, 35, 30, 255]);
@@ -176,9 +178,7 @@ describe('captureFrameForUpload (redaction before encode)', () => {
           : Promise.resolve({ detect: () => Promise.reject(new Error('webgl lost')) });
       },
     });
-    expect((await captureFrameForUpload(video, {}, redact))?.redaction?.status).toBe(
-      'unavailable',
-    );
+    expect((await captureFrameForUpload(video, {}, redact))?.redaction?.status).toBe('unavailable');
     const second = await captureFrameForUpload(video, {}, redact);
     expect(loads).toBe(2);
     expect(second).toMatchObject({ base64: '', redaction: { reason: 'webgl lost' } });
@@ -187,7 +187,11 @@ describe('captureFrameForUpload (redaction before encode)', () => {
 
   it('returns null when the video has no frame yet', async () => {
     const redact = createFaceRedactor({ loadDetector: () => Promise.resolve(fakeDetector([])) });
-    const notReady = { readyState: 1, videoWidth: 0, videoHeight: 0 } as unknown as HTMLVideoElement;
+    const notReady = {
+      readyState: 1,
+      videoWidth: 0,
+      videoHeight: 0,
+    } as unknown as HTMLVideoElement;
     expect(await captureFrameForUpload(notReady, {}, redact)).toBeNull();
   });
 });

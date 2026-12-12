@@ -637,9 +637,7 @@
         <div class="slide-inner hero-grid">
           <div>
             <span class="eyebrow">Assistive AI · Edge + Cloud Co-Pilot</span>
-            <h1>
-              Drishti-Vani <span class="highlight">(दृष्टि-वाणी)</span>
-            </h1>
+            <h1>Drishti-Vani <span class="highlight">(दृष्टि-वाणी)</span></h1>
             <p class="lead">
               A <strong>silence-by-default</strong> visual co-pilot for blind and low-vision users
               in India. It watches silently on-device, speaks <strong>only</strong> when asked or
@@ -704,9 +702,7 @@
       <section class="slide" data-title="The Problem">
         <div class="slide-inner">
           <span class="eyebrow">01 · Problem &amp; Context</span>
-          <h2>
-            Who Has the Problem — And Why <span class="highlight">Chatty AI Fails</span>
-          </h2>
+          <h2>Who Has the Problem — And Why <span class="highlight">Chatty AI Fails</span></h2>
           <p class="lead">
             Blind and low-vision pedestrians in India rely on their ears to stay safe. Existing
             visual-assistance apps overload their hearing, depend on flaky mobile data, or ignore
@@ -752,9 +748,7 @@
       <section class="slide" data-title="The Solution">
         <div class="slide-inner">
           <span class="eyebrow">01 · Our Solution</span>
-          <h2>
-            Silence-by-Default <span class="green">Hybrid Edge + Cloud</span> Architecture
-          </h2>
+          <h2>Silence-by-Default <span class="green">Hybrid Edge + Cloud</span> Architecture</h2>
           <p class="lead">
             Drishti-Vani splits intelligence into two paths: a zero-cost, ultra-fast
             <strong>On-Device Sentinel</strong> for spatial awareness &amp; safety, and an
@@ -776,8 +770,8 @@
               <span class="tag tag-accent">2. Acoustic Gate</span>
               <h3 style="margin-top: 10px">Multilingual Input</h3>
               <p>
-                Filters street noise (<code>confidence ≥ 0.65</code>) and self-echoes. Routes
-                Hindi, Gujarati &amp; English queries to Edge, Cloud, or Privacy Curtain.
+                Filters street noise (<code>confidence ≥ 0.65</code>) and self-echoes. Routes Hindi,
+                Gujarati &amp; English queries to Edge, Cloud, or Privacy Curtain.
               </p>
             </div>
             <div class="flow-arrow">→</div>
@@ -796,8 +790,8 @@
               <h3><span class="red">🚨</span> Emergency Looming Override (&lt; 200 ms)</h3>
               <p>
                 Tracks approaching vehicles (<code>car, truck, bus, motorcycle, bicycle</code>) via
-                EMA expansion rate (<code>dArea/dt ≥ 0.12/s</code>) or &gt; 40% center area. Fires an
-                <strong>880 Hz tone + ≤ 6-word alert + haptic pulse</strong>, pre-empting normal
+                EMA expansion rate (<code>dArea/dt ≥ 0.12/s</code>) or &gt; 40% center area. Fires
+                an <strong>880 Hz tone + ≤ 6-word alert + haptic pulse</strong>, pre-empting normal
                 speech.
               </p>
             </div>
@@ -886,7 +880,12 @@
             <div>
               <div
                 id="simMeta"
-                style="font-size: 0.8rem; color: var(--accent); font-weight: 700; margin-bottom: 4px"
+                style="
+                  font-size: 0.8rem;
+                  color: var(--accent);
+                  font-weight: 700;
+                  margin-bottom: 4px;
+                "
               >
                 PATH: EDGE MEMORY (≤ 150 ms · ₹0) · LANG: hi-IN (Hinglish)
               </div>
@@ -908,7 +907,9 @@
             </div>
             <div class="card-alt">
               <h3>♿ WCAG 2.2 AAA</h3>
-              <p>High-contrast UI, live ARIA alert regions, and 20 px+ typography for low vision.</p>
+              <p>
+                High-contrast UI, live ARIA alert regions, and 20 px+ typography for low vision.
+              </p>
             </div>
           </div>
         </div>
@@ -918,9 +919,7 @@
       <section class="slide" data-title="Who It Is For">
         <div class="slide-inner">
           <span class="eyebrow">02 · Who It Is For</span>
-          <h2>
-            Target Users &amp; Market Opportunity in <span class="highlight">India</span>
-          </h2>
+          <h2>Target Users &amp; Market Opportunity in <span class="highlight">India</span></h2>
           <p class="lead">
             Built for blind and low-vision Indians—and the family members, caregivers, and rehab
             institutions supporting them.
@@ -983,8 +982,8 @@
           <span class="eyebrow">03 · What It Depends On</span>
           <h2>Voice Tools, AI Models &amp; <span class="cyan">Core Services</span></h2>
           <p class="lead">
-            Drishti-Vani is engineered as a lightweight static web app—no heavy backend servers—using
-            four clear dependency layers.
+            Drishti-Vani is engineered as a lightweight static web app—no heavy backend
+            servers—using four clear dependency layers.
           </p>
 
           <table>
@@ -1017,7 +1016,10 @@
               </tr>
               <tr>
                 <td><strong>Cloud Vision (Optional)</strong></td>
-                <td>Google Gemini Flash (<code>gemini-1.5-flash</code> / <code>VITE_GEMINI_MODEL</code>)</td>
+                <td>
+                  Google Gemini Flash (<code>gemini-1.5-flash</code> /
+                  <code>VITE_GEMINI_MODEL</code>)
+                </td>
                 <td>Currency denomination, medicine strip OCR, open-ended "what is this"</td>
                 <td><span class="tag tag-cloud">Pay-per-use</span> (on-demand only)</td>
               </tr>
@@ -1048,7 +1050,8 @@
               <ul>
                 <li>
                   <strong>Blast Radius:</strong> Only currency/medicine OCR is affected. Spatial
-                  memory, clearance checks, and emergency alerts stay <strong>100% functional</strong>.
+                  memory, clearance checks, and emergency alerts stay
+                  <strong>100% functional</strong>.
                 </li>
                 <li>
                   <strong>Graceful Fallback:</strong> <code>GeminiClient</code> never crashes—it
@@ -1098,7 +1101,8 @@
               <h3><span class="red">🔑</span> Client-Side API Key Exposure</h3>
               <ul>
                 <li>
-                  <strong>Current State:</strong> Static build embeds <code>VITE_GEMINI_API_KEY</code>
+                  <strong>Current State:</strong> Static build embeds
+                  <code>VITE_GEMINI_API_KEY</code>
                   (domain-restricted for demos).
                 </li>
                 <li>
@@ -1209,7 +1213,9 @@
 
           <div class="pill-row" style="justify-content: center">
             <span class="pill">Live Demo: <strong>bibek198.github.io/Drishti-Vani</strong></span>
-            <span class="pill">Stack: <strong>React · TypeScript · TF.js · Gemini Flash</strong></span>
+            <span class="pill"
+              >Stack: <strong>React · TypeScript · TF.js · Gemini Flash</strong></span
+            >
           </div>
         </div>
       </section>
@@ -1217,7 +1223,10 @@
 
     <footer class="bottombar">
       <div class="dots" id="dots"></div>
-      <div class="hint">Use <strong>← / →</strong> or <strong>Space</strong> to navigate · Click <strong>Export PDF</strong> to save slides</div>
+      <div class="hint">
+        Use <strong>← / →</strong> or <strong>Space</strong> to navigate · Click
+        <strong>Export PDF</strong> to save slides
+      </div>
     </footer>
 
     <script>

@@ -8,19 +8,19 @@ world, not just in a browser tab.
 
 ## 1. What you need
 
-| Item                                         | Why                                                           | Notes                                                                                                                                                    |
-| -------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Android phone + Chrome**                   | Main test device                                              | Install Wispr Flow (the only voice input) and turn on its bubble. Vibration works; iPhone Safari has none. A mid-range phone is the honest test.          |
-| **Mac + Chrome + webcam**                    | Desktop / Wispr Flow demo                                     | Run via Docker or `npm run dev`.                                                                                                                         |
-| **Wispr Flow** (installed, signed in)        | Primary voice input on desktop                                | Dictation types into the app's hidden input; no Enter needed.                                                                                            |
-| **One earbud or bone-conduction headphones** | Realistic for a blind user; stops the speaker feeding the mic | The app already blocks its own echo, but this keeps the room quiet.                                                                                      |
-| **Small Bluetooth speaker** (filming only)   | So the audience hears replies                                 | Pair to the phone only while recording.                                                                                                                  |
-| **Neck lanyard or chest phone mount**        | Hands-free, camera facing forward                             | Hold the phone at chest height, not waist.                                                                                                               |
-| **Props**                                    | Things COCO-SSD recognises                                    | Water bottle, chair, cup, backpack, a laptop, a person walking in.                                                                                       |
-| **₹100 / ₹500 note, medicine strip**         | Cloud reading demo                                            | Needs the Gemini key (below).                                                                                                                            |
-| **Safe "vehicle"**                           | Emergency alert demo                                          | See section 4. Never real traffic.                                                                                                                       |
-| **Second phone or camera**                   | Film the scene                                                | Combine with the phone's screen recording later.                                                                                                         |
-| **Gemini key** (optional)                    | Currency / medicine reading                                   | Google AI Studio. Restrict it to `https://bibek198.github.io/*` and `http://localhost:3000/*`. Set `VITE_GEMINI_MODEL` to a current Flash model.         |
+| Item                                         | Why                                                           | Notes                                                                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Android phone + Chrome**                   | Main test device                                              | Install Wispr Flow (the only voice input) and turn on its bubble. Vibration works; iPhone Safari has none. A mid-range phone is the honest test. |
+| **Mac + Chrome + webcam**                    | Desktop / Wispr Flow demo                                     | Run via Docker or `npm run dev`.                                                                                                                 |
+| **Wispr Flow** (installed, signed in)        | Primary voice input on desktop                                | Dictation types into the app's hidden input; no Enter needed.                                                                                    |
+| **One earbud or bone-conduction headphones** | Realistic for a blind user; stops the speaker feeding the mic | The app already blocks its own echo, but this keeps the room quiet.                                                                              |
+| **Small Bluetooth speaker** (filming only)   | So the audience hears replies                                 | Pair to the phone only while recording.                                                                                                          |
+| **Neck lanyard or chest phone mount**        | Hands-free, camera facing forward                             | Hold the phone at chest height, not waist.                                                                                                       |
+| **Props**                                    | Things COCO-SSD recognises                                    | Water bottle, chair, cup, backpack, a laptop, a person walking in.                                                                               |
+| **₹100 / ₹500 note, medicine strip**         | Cloud reading demo                                            | Needs the Gemini key (below).                                                                                                                    |
+| **Safe "vehicle"**                           | Emergency alert demo                                          | See section 4. Never real traffic.                                                                                                               |
+| **Second phone or camera**                   | Film the scene                                                | Combine with the phone's screen recording later.                                                                                                 |
+| **Gemini key** (optional)                    | Currency / medicine reading                                   | Google AI Studio. Restrict it to `https://bibek198.github.io/*` and `http://localhost:3000/*`. Set `VITE_GEMINI_MODEL` to a current Flash model. |
 
 Turning the cloud on for the live site: repo **Settings → Secrets and variables → Actions**.
 Add secret `VITE_GEMINI_API_KEY`, add variable `VITE_GEMINI_MODEL`, then push or re-run CI.
@@ -102,12 +102,12 @@ Never test with real traffic or with a blindfolded person near vehicles.
 
 ## 6. Troubleshooting
 
-| Symptom                    | Fix                                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Stuck on "INITIALIZING"    | Allow camera in site settings; first load needs internet for the model.                              |
-| "CAMERA NEEDS HTTPS"       | Use the GitHub Pages URL or `localhost`, not a LAN IP.                                               |
-| No sound                   | Tap the screen once; check the phone is not on silent; Bluetooth speaker connected.                  |
-| Says WISPR · PRESS ASK     | The Ask field lost focus: press Ask (or Alt+A) before speaking with Wispr Flow.                      |
-| Nothing after dictating    | Check Wispr Flow is signed in and its bubble/hotkey is on; text must land in the Ask field.          |
-| Low FPS (see HUD strip)    | Close other apps; keep the phone cool; good lighting helps detection.                                |
-| Port 3000 busy (Docker)    | Stop whatever uses it, or change the left side of `ports` in `docker-compose.yml`, e.g. `3100:3000`. |
+| Symptom                 | Fix                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| Stuck on "INITIALIZING" | Allow camera in site settings; first load needs internet for the model.                              |
+| "CAMERA NEEDS HTTPS"    | Use the GitHub Pages URL or `localhost`, not a LAN IP.                                               |
+| No sound                | Tap the screen once; check the phone is not on silent; Bluetooth speaker connected.                  |
+| Says WISPR · PRESS ASK  | The Ask field lost focus: press Ask (or Alt+A) before speaking with Wispr Flow.                      |
+| Nothing after dictating | Check Wispr Flow is signed in and its bubble/hotkey is on; text must land in the Ask field.          |
+| Low FPS (see HUD strip) | Close other apps; keep the phone cool; good lighting helps detection.                                |
+| Port 3000 busy (Docker) | Stop whatever uses it, or change the left side of `ports` in `docker-compose.yml`, e.g. `3100:3000`. |
