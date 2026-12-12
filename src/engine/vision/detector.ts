@@ -206,14 +206,16 @@ export interface FpsDecision {
 }
 
 /**
- * Adaptive inference rate (spec §2.5): walking 12 (10–15), still 5, and 2 when the battery is
- * low or frames are too slow to keep up. Thermal throttling has no web API; slow frames are
+ * Adaptive inference rate (spec §2.5): walking 12 (10–15), still 5, 2 when the battery is
+ * low, and at most 5 when frames are too slow to keep up. Thermal throttling has no web API; slow frames are
  * its observable symptom, so SLOW_FRAMES stands in for it.
  */
 export function chooseTargetFps(input: FpsPolicyInput): FpsDecision {
   const F = DRISHTI_CONFIG.VISION.ADAPTIVE_FPS;
   if (input.batteryLow) return { fps: F.LOW_POWER, reason: 'LOW_BATTERY' };
-  if (input.slowFrames) return { fps: F.LOW_POWER, reason: 'SLOW_FRAMES' };
+  // Slow frames already cap the rate; dropping to LOW_POWER on top would starve the hazard
+  // engine on exactly the budget phones that need it, so only stop pushing past STILL.
+  if (input.slowFrames) return { fps: F.STILL, reason: 'SLOW_FRAMES' };
   if (input.walking === 'WALKING') return { fps: F.WALKING, reason: 'WALKING' };
   if (input.walking === 'STILL') return { fps: F.STILL, reason: 'STILL' };
   return { fps: F.UNKNOWN, reason: 'UNKNOWN' };

@@ -186,13 +186,13 @@ describe('adaptive FPS policy', () => {
     });
   });
 
-  it('drops to 2 FPS on low battery or slow frames, even while walking', () => {
+  it('drops to 2 FPS on low battery and caps slow frames at 5, even while walking', () => {
     expect(chooseTargetFps({ walking: 'WALKING', batteryLow: true, slowFrames: false })).toEqual({
       fps: 2,
       reason: 'LOW_BATTERY',
     });
     expect(chooseTargetFps({ walking: 'WALKING', batteryLow: false, slowFrames: true })).toEqual({
-      fps: 2,
+      fps: 5,
       reason: 'SLOW_FRAMES',
     });
   });
@@ -330,10 +330,10 @@ describe('VisionSentinel adaptive pacing', () => {
     expect(low.calls).toBeLessThanOrEqual(5);
   });
 
-  it('backs off to 2 FPS when frame processing is too slow', async () => {
+  it('stops pushing past 5 FPS when frame processing is too slow', async () => {
     const { stats } = await simulate({ walking: 'WALKING', durationMs: 3000, detectMs: 400 });
     expect(stats.fpsReason).toBe('SLOW_FRAMES');
-    expect(stats.targetFps).toBe(2);
+    expect(stats.targetFps).toBe(5);
   });
 
   it('setTargetFps clamps to the allowed range and pins the rate when not adaptive', () => {

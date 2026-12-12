@@ -14,6 +14,7 @@ import {
   estimateDistanceM,
   estimateTtc,
   HazardEngine,
+  isLowFrameRate,
   hazardClassGroup,
   type HazardDecision,
   type TrackSample,
@@ -77,6 +78,18 @@ describe('hazard kinematics', () => {
     expect(estimateTtc(flat).ttcSec).toBe(Infinity);
   });
 
+  it('fits on 3 samples only when frames are slow (≤ 4 FPS)', () => {
+    const at = (gapMs: number) =>
+      [0, 1, 2].map((i) => {
+        const s = 0.05 / (3 - (i * gapMs) / 1000);
+        return sample(i * gapMs, s * s);
+      });
+    expect(isLowFrameRate(at(250))).toBe(false);
+    expect(estimateTtc(at(250)).ttcSec).toBe(Infinity);
+    expect(isLowFrameRate(at(400))).toBe(true);
+    expect(estimateTtc(at(400)).ttcSec).toBeCloseTo(2.2, 5);
+  });
+
   it('classifies COCO and future Indian hazard classes from config', () => {
     expect(hazardClassGroup('truck')).toBe('VEHICLE');
     expect(hazardClassGroup('auto_rickshaw')).toBe('VEHICLE');
@@ -137,6 +150,35 @@ describe('HazardEngine (required v2 scenarios)', () => {
     expect(runEngine(randomJitter, new StaticEgoMotion('STILL')).decisions).toHaveLength(0);
     expect(runEngine(randomJitter, new StaticEgoMotion('UNKNOWN')).decisions).toHaveLength(0);
     expect(runEngine(alternating, new StaticEgoMotion('UNKNOWN')).decisions).toHaveLength(0);
+  });
+
+  it('at 3 FPS, ±8 % jitter on a parked car still → no alert', () => {
+    const rand = seededRandom(7);
+    const randomJitter = [];
+    const alternating = [];
+    for (let i = 0; i < 120; i++) {
+      const t = i * 333;
+      const k = Math.sqrt(1 + (rand() * 2 - 1) * 0.08);
+      randomJitter.push({ t, objects: [{ ...CAR, distanceM: 3, offsetM: 0, scale: k }] });
+      const a = Math.sqrt(i % 4 < 2 ? 0.92 : 1.08);
+      alternating.push({ t, objects: [{ ...CAR, distanceM: 3, offsetM: 0, scale: a }] });
+    }
+    expect(runEngine(randomJitter, new StaticEgoMotion('STILL')).decisions).toHaveLength(0);
+    expect(runEngine(randomJitter, new StaticEgoMotion('UNKNOWN')).decisions).toHaveLength(0);
+    expect(runEngine(alternating, new StaticEgoMotion('UNKNOWN')).decisions).toHaveLength(0);
+  });
+
+  it('at 3 FPS, a car closing from 8 m to 3 m in 1.2 s → DANGER within 1.4 s', () => {
+    const frames = [];
+    for (let t = 0; t <= 2000; t += 333) {
+      const d = Math.max(3, 8 - (5 * t) / 1200);
+      frames.push({ t, objects: [{ ...CAR, distanceM: d, offsetM: 0 }] });
+    }
+    const { decisions } = runEngine(frames, new StaticEgoMotion('UNKNOWN'));
+    const first = decisions[0];
+    expect(first?.assessment.tier).toBe('DANGER');
+    expect(first?.assessment.kind).toBe('VEHICLE');
+    expect(first?.record.timestamp ?? Infinity).toBeLessThanOrEqual(1400);
   });
 
   it('distant vehicle closing with TTC 1.8 s → DANGER', () => {

@@ -126,6 +126,19 @@ export interface TtcEstimate {
 }
 
 /**
+ * True when a track's samples arrive slower than LOW_FPS_SAMPLE_INTERVAL_MS apart on average
+ * (≲ 4 FPS). The engine then confirms with fewer frames so its latency in seconds stays close
+ * to what it is at normal frame rates.
+ */
+export function isLowFrameRate(samples: readonly Pick<TrackSample, 't'>[]): boolean {
+  const recent = samples.slice(-CFG.PERSISTENCE_WINDOW);
+  const first = recent[0];
+  const last = recent.at(-1);
+  if (!first || !last || recent.length < 2) return false;
+  return (last.t - first.t) / (recent.length - 1) > CFG.LOW_FPS_SAMPLE_INTERVAL_MS;
+}
+
+/**
  * Time-to-collision from box scale (v2 spec §2.2 item 1): s = sqrt(area), TTC = s / (ds/dt).
  *
  * The least-squares fit is done on u = 1/s, which is exactly linear in time for an object
@@ -138,11 +151,12 @@ export function estimateTtc(window: readonly TrackSample[]): TtcEstimate {
   const newest = window.at(-1);
   const oldest = window[0];
   const none: TtcEstimate = { ttcSec: Infinity, relativeGrowth: 0, scaleRatePerSec: 0, samples: n };
-  if (n < CFG.TTC_MIN_SAMPLES || !newest || !oldest) return none;
+  const minSamples = isLowFrameRate(window) ? CFG.TTC_MIN_SAMPLES_LOW_FPS : CFG.TTC_MIN_SAMPLES;
+  if (n < minSamples || !newest || !oldest) return none;
   const points = window
     .filter((s) => s.areaRatio > 0)
     .map((s) => ({ tau: (s.t - newest.t) / 1000, v: 1 / Math.sqrt(s.areaRatio) }));
-  if (points.length < CFG.TTC_MIN_SAMPLES) return none;
+  if (points.length < minSamples) return none;
   const { slope, valueAtZero } = leastSquares(points);
   const spanSec = (newest.t - oldest.t) / 1000;
   if (slope >= 0 || spanSec <= 0) return none;
@@ -595,8 +609,12 @@ export class HazardEngine {
       }
       const a = mem.assessment;
       if (!a?.tier) continue;
-      const held = mem.persistence.filter(Boolean).length;
-      if (held < CFG.PERSISTENCE_REQUIRED) continue;
+      const lowFps = isLowFrameRate(mem.samples);
+      const recent = lowFps
+        ? mem.persistence.slice(-CFG.PERSISTENCE_WINDOW_LOW_FPS)
+        : mem.persistence;
+      const required = lowFps ? CFG.PERSISTENCE_REQUIRED_LOW_FPS : CFG.PERSISTENCE_REQUIRED;
+      if (recent.filter(Boolean).length < required) continue;
       const candidate = this.toDecision(record, a as FiringAssessment, mem);
       if (!best || outranks(candidate.assessment, best.assessment)) best = candidate;
     }

@@ -57,6 +57,10 @@ export const DRISHTI_CONFIG = {
   EMERGENCY: {
     // ── Time-to-collision from box scale s = sqrt(area) ──
     TTC_MIN_SAMPLES: 4, // Least-squares fit needs at least this many samples
+    // At ≤ 4 FPS (budget phones, software WebGL) 4 samples span > 1 s, longer than a fast
+    // approach lasts: there the fit (2 parameters) runs on 3 samples instead.
+    TTC_MIN_SAMPLES_LOW_FPS: 3,
+    LOW_FPS_SAMPLE_INTERVAL_MS: 250, // mean gap between a track's samples above this = low FPS
     TTC_MAX_SAMPLES: 8, // ...and uses at most the last 8
     TTC_MAX_WINDOW_MS: 2500, // Samples older than this are not part of the fit
     TTC_MAX_GAP_MS: 1000, // A gap this long (occlusion) restarts the fit
@@ -67,6 +71,9 @@ export const DRISHTI_CONFIG = {
     // ── Persistence: N of the last M frames on the same track ──
     PERSISTENCE_REQUIRED: 3,
     PERSISTENCE_WINDOW: 4,
+    // At low FPS 3-of-4 frames takes > 1 s to confirm, eating the 2 s DANGER budget: 2 of 3.
+    PERSISTENCE_REQUIRED_LOW_FPS: 2,
+    PERSISTENCE_WINDOW_LOW_FPS: 3,
 
     // ── Walking corridor + lateral entry ──
     CAMERA_HFOV_DEG: 65, // Typical phone main camera, landscape frame
