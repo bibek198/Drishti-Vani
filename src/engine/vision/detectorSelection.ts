@@ -8,11 +8,19 @@ import { detectorThresholds, type DetectorKind, type LoadedDetector } from './de
  */
 
 /**
- * `auto` (default): YOLO if its model.json is reachable, else COCO-SSD.
+ * `auto`: YOLO if its model.json is reachable, else COCO-SSD.
  * `yolo`: same as auto, but skips the reachability probe (still falls back on failure).
- * `coco-ssd`: never load YOLO.
+ * `coco-ssd` (default): never load YOLO.
  */
 export type DetectorPreference = 'auto' | 'yolo' | 'coco-ssd';
+
+/**
+ * Used when neither the URL nor localStorage names a detector. COCO-SSD stays the default until
+ * the India YOLO model is evaluated: the current export only ever emits auto_rickshaw among its
+ * India classes, scores 0 AP50 on truck and traffic light, and is ~9x slower per frame.
+ * Opt in with `?detector=yolo` (or `auto`), or localStorage `dv.detector`.
+ */
+export const DEFAULT_DETECTOR_PREFERENCE: DetectorPreference = 'coco-ssd';
 
 /** localStorage key and URL query parameter (`?detector=coco-ssd`) for the override. */
 export const DETECTOR_PREFERENCE_KEY = 'dv.detector';
@@ -33,7 +41,8 @@ function parsePreference(value: string | null | undefined): DetectorPreference |
 }
 
 /**
- * Reads the override: URL query first (handy for evaluators), then localStorage, else `auto`.
+ * Reads the override: URL query first (handy for evaluators), then localStorage, else
+ * DEFAULT_DETECTOR_PREFERENCE.
  * Both sources are optional so this works in tests and outside the browser.
  */
 export function readDetectorPreference(
@@ -52,7 +61,7 @@ export function readDetectorPreference(
   } catch {
     // Blocked storage (private mode): use the default.
   }
-  return 'auto';
+  return DEFAULT_DETECTOR_PREFERENCE;
 }
 
 /**

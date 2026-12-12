@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DRISHTI_CONFIG } from '../../config/constants';
 import { detectorThresholds, type LoadedDetector } from './detector';
 import {
+  DEFAULT_DETECTOR_PREFERENCE,
   DETECTOR_PREFERENCE_KEY,
   probeYoloModel,
   readDetectorPreference,
@@ -139,9 +140,16 @@ describe('probeYoloModel', () => {
 describe('readDetectorPreference', () => {
   const storage = (value: string | null) => ({ getItem: () => value });
 
-  it('defaults to auto', () => {
-    expect(readDetectorPreference('', storage(null))).toBe('auto');
-    expect(readDetectorPreference(null, null)).toBe('auto');
+  it('defaults to COCO-SSD until the India model is evaluated', () => {
+    expect(DEFAULT_DETECTOR_PREFERENCE).toBe('coco-ssd');
+    expect(readDetectorPreference('', storage(null))).toBe('coco-ssd');
+    expect(readDetectorPreference(null, null)).toBe('coco-ssd');
+  });
+
+  it('lets evaluators opt in to the India model', () => {
+    expect(readDetectorPreference('?detector=yolo', storage(null))).toBe('yolo');
+    expect(readDetectorPreference('?detector=auto', storage(null))).toBe('auto');
+    expect(readDetectorPreference('', storage('india'))).toBe('yolo');
   });
 
   it('reads the URL first, then localStorage', () => {
@@ -157,6 +165,6 @@ describe('readDetectorPreference', () => {
         throw new Error('SecurityError');
       },
     };
-    expect(readDetectorPreference('', blocked)).toBe('auto');
+    expect(readDetectorPreference('', blocked)).toBe('coco-ssd');
   });
 });
