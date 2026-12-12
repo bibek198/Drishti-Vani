@@ -36,7 +36,16 @@ const BASE = `http://127.0.0.1:${PORT}${BASE_PATH}`;
 const SOAK_MS = Number(process.env.E2E_SOAK_MS ?? 60_000);
 const SILENCE_MS = Number(process.env.E2E_SILENCE_MS ?? 20_000);
 const FIXTURE_URL = 'http://images.cocodataset.org/val2017/000000039769.jpg'; // two cats
-const CAR_URL = 'http://images.cocodataset.org/val2017/000000010363.jpg'; // car filling frame
+// A whole car, front three-quarter view (Wikimedia Commons, "Maruti Suzuki - ZEN ESTILO LXi
+// (front)"). COCO-SSD lite reads it as `car` at ≥ 0.9 at every size the approach scene draws
+// (40–100 %). The previous COCO image was a cat on a car bonnet: past 70 % only the cat was
+// detected, so at CI's 2–4 FPS the approach was often never seen as a vehicle.
+const CAR_URL =
+  'https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Maruti_Suzuki_-_ZEN_ESTILO_LXi_%28front%29.JPG/960px-Maruti_Suzuki_-_ZEN_ESTILO_LXi_%28front%29.JPG';
+const FIXTURE_HEADERS = {
+  // Wikimedia asks automated clients to identify themselves.
+  'User-Agent': 'drishti-vani-e2e/1.0 (+https://github.com/bibek198/Drishti-Vani)',
+};
 const require = createRequire(import.meta.url);
 
 mkdirSync(CACHE, { recursive: true });
@@ -79,7 +88,7 @@ async function loadFixture(name = 'coco-cats.jpg', url = FIXTURE_URL) {
   const file = join(CACHE, name);
   if (existsSync(file)) return readFileSync(file);
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { headers: FIXTURE_HEADERS });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
     writeFileSync(file, buf);
@@ -256,7 +265,7 @@ function instrumentPage() {
 // ───────────────────────────── suite ─────────────────────────────
 
 const fixture = await loadFixture();
-const carFixture = await loadFixture('coco-car.jpg', CAR_URL);
+const carFixture = await loadFixture('car-front.jpg', CAR_URL);
 console.log('Building production bundle…');
 execSync('npm run build', { cwd: ROOT, stdio: 'ignore' });
 const preview = await startPreview();
