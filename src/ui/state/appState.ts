@@ -14,7 +14,8 @@ import type {
 } from '../../contracts';
 import { IDLE_HAZARD_STATE } from '../../engine/vision/looming';
 
-export type SpeechEngineMode = 'WISPR_FLOW_DESKTOP' | 'WEB_SPEECH_MOBILE';
+/** Which Wispr Flow is in use: desktop hotkey app or mobile floating bubble. */
+export type SpeechEngineMode = 'WISPR_FLOW_DESKTOP' | 'WISPR_FLOW_MOBILE';
 
 export type InitErrorCode =
   'PERMISSION_DENIED' | 'NO_CAMERA' | 'INSECURE_CONTEXT' | 'MODEL_LOAD_FAILED' | 'UNKNOWN';
@@ -23,7 +24,6 @@ export type InitErrorCode =
 export interface AppViewState extends DrishtiVaniAppState {
   ui: {
     speechEngine: SpeechEngineMode;
-    webSpeechSupported: boolean;
     audioUnlocked: boolean;
     /** False when no Gemini key was provided at build time ("key not set"). */
     cloudConfigured: boolean;
@@ -34,6 +34,8 @@ export interface AppViewState extends DrishtiVaniAppState {
     initError: InitErrorCode | null;
     tensorCount: number | null;
     visionBackend: string | null;
+    /** Active object detector ('yolo' India model or 'coco-ssd'), from the 'ready' status. */
+    visionDetector: string | null;
     /** Live partial transcript while the user is speaking / dictating. */
     interimTranscript: string;
     /** Last utterance the gate dropped (shown as "didn't catch a question"). */
@@ -41,7 +43,6 @@ export interface AppViewState extends DrishtiVaniAppState {
     mic: MicStatus;
     online: boolean;
     vehicleInView: boolean;
-    handsFree: boolean;
     voiceLanguage: LanguageTag;
     lastSource: SpeechSourceType | null;
     lastInputMethod: InputMethod | null;
@@ -51,7 +52,7 @@ export interface AppViewState extends DrishtiVaniAppState {
 }
 
 export type AppAction =
-  | { type: 'INIT_READY'; backend: string }
+  | { type: 'INIT_READY'; backend: string; detector?: string }
   | { type: 'INIT_FAILED'; error: InitErrorCode }
   | { type: 'CAMERA_STATUS'; active: boolean }
   | { type: 'MIC_STATUS'; active: boolean }
@@ -78,13 +79,12 @@ export type AppAction =
   | { type: 'MIC'; status: MicStatus }
   | { type: 'NETWORK'; online: boolean }
   | { type: 'HAZARD_REFUSED'; reason: 'NO_VEHICLE' | 'COOLDOWN_OR_DISABLED'; at: number }
-  | { type: 'SETTINGS'; handsFree?: boolean; voiceLanguage?: LanguageTag };
+  | { type: 'SETTINGS'; voiceLanguage?: LanguageTag };
 
 export function createInitialState(
   speechEngine: SpeechEngineMode,
-  webSpeechSupported: boolean,
   sessionStartTime: number,
-  options: { handsFree?: boolean; voiceLanguage?: LanguageTag } = {},
+  options: { voiceLanguage?: LanguageTag } = {},
 ): AppViewState {
   return {
     systemState: 'STATE_INITIALIZING',
@@ -118,7 +118,6 @@ export function createInitialState(
     },
     ui: {
       speechEngine,
-      webSpeechSupported,
       audioUnlocked: false,
       cloudConfigured: false,
       pendingTranscript: null,
@@ -127,12 +126,12 @@ export function createInitialState(
       initError: null,
       tensorCount: null,
       visionBackend: null,
+      visionDetector: null,
       interimTranscript: '',
       lastRejected: null,
       mic: { mode: 'off', listening: false, error: null },
       online: true,
       vehicleInView: false,
-      handsFree: options.handsFree ?? true,
       voiceLanguage: options.voiceLanguage ?? 'en-IN',
       lastSource: null,
       lastInputMethod: null,
@@ -168,7 +167,12 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
       return {
         ...state,
         systemState: initializing ? baseState(state) : state.systemState,
-        ui: { ...state.ui, initError: null, visionBackend: action.backend },
+        ui: {
+          ...state.ui,
+          initError: null,
+          visionBackend: action.backend,
+          visionDetector: action.detector ?? null,
+        },
       };
 
     case 'INIT_FAILED':
@@ -337,7 +341,6 @@ export function appReducer(state: AppViewState, action: AppAction): AppViewState
         ...state,
         ui: {
           ...state.ui,
-          handsFree: action.handsFree ?? state.ui.handsFree,
           voiceLanguage: action.voiceLanguage ?? state.ui.voiceLanguage,
         },
       };

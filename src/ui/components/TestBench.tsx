@@ -270,7 +270,7 @@ export function TestBench({
           </span>
         ) : (
           <span className="text-ink-2 text-right font-mono text-[10px] leading-[1.4] tracking-[1px]">
-            VEHICLE IN VIEW · 880 HZ · ALERT · HAPTICS
+            VEHICLE IN VIEW · 1 KHZ · ALERT · HAPTICS
           </span>
         )}
       </button>

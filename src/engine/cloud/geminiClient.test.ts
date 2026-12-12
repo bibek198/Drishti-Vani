@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { GeminiClient, type GeminiInspectionInput } from './geminiClient';
+import {
+  buildInspectRequestBody,
+  GeminiClient,
+  getOrCreateDeviceId,
+  redactBeforeUpload,
+  resolveApiBaseUrl,
+  type GeminiInspectionInput,
+  type InspectRequestBody,
+} from './geminiClient';
 
 const input: GeminiInspectionInput = {
   base64Jpeg: 'QUJD',
@@ -15,29 +23,47 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function client(fetchImpl: typeof fetch, extra: { apiKey?: string; online?: boolean } = {}) {
+function client(
+  fetchImpl: typeof fetch,
+  extra: { baseUrl?: string | null; online?: boolean } = {},
+) {
   let t = 0;
   return new GeminiClient({
-    apiKey: 'apiKey' in extra ? extra.apiKey : 'test-key',
+    baseUrl: 'baseUrl' in extra ? (extra.baseUrl ?? null) : '',
     fetchImpl,
     isOnline: () => extra.online ?? true,
     clock: () => (t += 100),
     timeoutMs: 50,
+    getDeviceId: () => 'device-test-1',
   });
 }
 
-describe('GeminiClient', () => {
-  it('sends the spec payload with the key in a header and returns a capped answer', async () => {
-    let captured: { url: string; init: RequestInit | undefined } | null = null;
+function quietly<T>(fn: () => Promise<T>): Promise<T> {
+  const original = console.error;
+  console.error = () => undefined;
+  return fn().finally(() => {
+    console.error = original;
+  });
+}
+
+describe('GeminiClient (via the /api/inspect proxy)', () => {
+  it('posts the frame and context to the proxy, never to Google, with no key', async () => {
+    let captured: { url: string; init: RequestInit } | null = null;
     const fetchImpl: typeof fetch = (url, init) => {
-      captured = { url: url instanceof Request ? url.url : url.toString(), init };
-      return Promise.resolve(
-        jsonResponse({
-          candidates: [{ content: { parts: [{ text: 'Aa paanch so rupiya no note che.' }] } }],
-        }),
-      );
+      captured = { url: url instanceof Request ? url.url : url.toString(), init: init ?? {} };
+      return Promise.resolve(jsonResponse({ spokenAnswer: 'Aa paanch so rupiya no note che.' }));
     };
-    const res = await client(fetchImpl).inspect(input);
+    const res = await client(fetchImpl).inspect({
+      ...input,
+      sceneGraph: [{ label: 'table', direction: 'ahead', distanceSteps: 2, lastSeenMsAgo: 300 }],
+      placeContext: 'kitchen',
+      recentTurns: [
+        { user: 'u1', assistant: 'a1' },
+        { user: 'u2', assistant: 'a2' },
+        { user: 'u3', assistant: 'a3' },
+        { user: 'u4', assistant: 'a4' },
+      ],
+    });
 
     expect(res.error).toBeUndefined();
     expect(res.spokenAnswer).toBe('Aa paanch so rupiya no note che.');
@@ -48,48 +74,86 @@ describe('GeminiClient', () => {
 
     expect(captured).not.toBeNull();
     const { url, init } = captured as unknown as { url: string; init: RequestInit };
-    expect(url).toContain('/models/gemini-1.5-flash:generateContent');
-    expect(url).not.toContain('key=');
-    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('test-key');
-    const body = JSON.parse(init.body as string) as {
-      contents: Array<{
-        parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>;
-      }>;
-      generationConfig: { temperature: number; maxOutputTokens: number; topP: number };
-    };
-    expect(body.contents[0]?.parts[0]?.text).toContain('Gujarati');
-    expect(body.contents[0]?.parts[0]?.text).toContain('Maximum 15 words');
-    expect(body.contents[0]?.parts[1]?.inlineData).toEqual({
-      mimeType: 'image/jpeg',
-      data: 'QUJD',
+    expect(url).toBe('/api/inspect');
+    expect(url).not.toContain('googleapis');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['X-Device-Id']).toBe('device-test-1');
+    expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain('x-goog-api-key');
+    const body = JSON.parse(init.body as string) as InspectRequestBody;
+    expect(body).toEqual({
+      imageBase64: 'QUJD',
+      query: 'aa ketla no note che',
+      language: 'gu-IN',
+      sceneGraph: [{ label: 'table', direction: 'ahead', distanceSteps: 2, lastSeenMsAgo: 300 }],
+      placeContext: 'kitchen',
+      recentTurns: [
+        { user: 'u2', assistant: 'a2' },
+        { user: 'u3', assistant: 'a3' },
+        { user: 'u4', assistant: 'a4' },
+      ],
     });
-    expect(body.generationConfig).toEqual({ temperature: 0.2, maxOutputTokens: 60, topP: 0.8 });
   });
 
-  it('fails fast without an API key or when offline', async () => {
+  it('uses VITE_API_BASE_URL as the proxy origin', async () => {
+    let url = '';
+    const fetchImpl: typeof fetch = (u) => {
+      url = u instanceof Request ? u.url : u.toString();
+      return Promise.resolve(jsonResponse({ spokenAnswer: 'ok' }));
+    };
+    await client(fetchImpl, { baseUrl: 'https://proxy.example/' }).inspect(input);
+    expect(url).toBe('https://proxy.example/api/inspect');
+  });
+
+  it('omits empty context fields', () => {
+    const body = buildInspectRequestBody({ ...input, sceneGraph: [], placeContext: '  ' });
+    expect(Object.keys(body).sort()).toEqual(['imageBase64', 'language', 'query']);
+  });
+
+  it('is not configured when disabled, and fails fast offline', async () => {
     const never: typeof fetch = () => Promise.reject(new Error('should not be called'));
-    const noKey = await client(never, { apiKey: undefined }).inspect(input);
-    expect(noKey.error?.code).toBe('API_KEY_INVALID');
-    expect(noKey.spokenAnswer).toBe(noKey.error?.fallbackSpokenText);
+    const disabled = client(never, { baseUrl: null });
+    expect(disabled.isConfigured()).toBe(false);
+    const res = await disabled.inspect(input);
+    expect(res.error?.code).toBe('API_KEY_INVALID');
+    expect(res.spokenAnswer).toBe(res.error?.fallbackSpokenText);
+    expect(client(never).isConfigured()).toBe(true);
     expect((await client(never, { online: false }).inspect(input)).error?.code).toBe(
       'NETWORK_TIMEOUT',
     );
   });
 
-  it('maps HTTP, refusal and timeout failures to spoken fallbacks', async () => {
-    const original = console.error;
-    console.error = () => undefined;
-    const forbidden = await client(() => Promise.resolve(jsonResponse({}, 403))).inspect(input);
-    console.error = original;
-    expect(forbidden.error?.code).toBe('API_KEY_INVALID');
+  it('maps proxy failures, refusals and timeouts to spoken fallbacks', async () => {
+    const notConfigured = await quietly(() =>
+      client(() =>
+        Promise.resolve(jsonResponse({ error: { code: 'NOT_CONFIGURED' } }, 503)),
+      ).inspect(input),
+    );
+    expect(notConfigured.error?.code).toBe('API_KEY_INVALID');
 
-    const busy = await client(() => Promise.resolve(jsonResponse({}, 503))).inspect(input);
-    expect(busy.error?.code).toBe('NETWORK_TIMEOUT');
+    const noProxy = await quietly(() =>
+      client(() => Promise.resolve(new Response('<html>', { status: 404 }))).inspect(input),
+    );
+    expect(noProxy.error?.code).toBe('API_KEY_INVALID');
 
-    const blocked = await client(() =>
-      Promise.resolve(jsonResponse({ promptFeedback: { blockReason: 'SAFETY' } })),
+    const limited = await client(() =>
+      Promise.resolve(jsonResponse({ error: { code: 'RATE_LIMITED' } }, 429)),
     ).inspect(input);
-    expect(blocked.error?.code).toBe('VLM_REFUSAL');
+    expect(limited.error?.code).toBe('NETWORK_TIMEOUT');
+
+    const upstreamSlow = await client(() =>
+      Promise.resolve(jsonResponse({ error: { code: 'UPSTREAM_TIMEOUT' } }, 504)),
+    ).inspect(input);
+    expect(upstreamSlow.error?.code).toBe('NETWORK_TIMEOUT');
+
+    const refused = await client(() =>
+      Promise.resolve(jsonResponse({ error: { code: 'VLM_REFUSAL' } }, 422)),
+    ).inspect(input);
+    expect(refused.error?.code).toBe('VLM_REFUSAL');
+
+    const empty = await client(() => Promise.resolve(jsonResponse({ spokenAnswer: '' }))).inspect(
+      input,
+    );
+    expect(empty.error?.code).toBe('VLM_REFUSAL');
 
     const hang: typeof fetch = (_url, init) =>
       new Promise((_resolve, reject) => {
@@ -100,5 +164,39 @@ describe('GeminiClient', () => {
     const timedOut = await client(hang).inspect(input);
     expect(timedOut.error?.code).toBe('NETWORK_TIMEOUT');
     expect(timedOut.spokenAnswer).toBe('Network nathi, fari try karo.');
+  });
+});
+
+describe('env and helpers', () => {
+  it('resolves VITE_API_BASE_URL', () => {
+    expect(resolveApiBaseUrl(undefined)).toBe('');
+    expect(resolveApiBaseUrl(' https://x.example ')).toBe('https://x.example');
+    expect(resolveApiBaseUrl('off')).toBeNull();
+    expect(resolveApiBaseUrl('Disabled')).toBeNull();
+  });
+
+  it('persists one device id in storage', () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+    };
+    const id = getOrCreateDeviceId(storage);
+    expect(id).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
+    expect(getOrCreateDeviceId(storage)).toBe(id);
+    const broken = {
+      getItem: () => {
+        throw new Error('denied');
+      },
+      setItem: () => undefined,
+    };
+    expect(getOrCreateDeviceId(broken)).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
+  });
+
+  it('redactBeforeUpload passes an unstamped frame when redaction is not required', () => {
+    const frame = { base64Jpeg: 'QUJD' };
+    expect(redactBeforeUpload(frame)).toBe(frame);
   });
 });

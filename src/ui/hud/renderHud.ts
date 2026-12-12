@@ -5,6 +5,14 @@ export interface HudTelemetry {
   frameMs: number;
   tensors: number | null;
   backend: string | null;
+  /** Active detector kind ('yolo' | 'coco-ssd'); shown as a HUD chip. */
+  detector?: string | null;
+}
+
+/** HUD chip text for the active detector, or null before the model is ready. */
+export function detectorTag(detector: string | null | undefined): string | null {
+  if (!detector) return null;
+  return detector === 'yolo' ? 'MODEL · YOLO-IN' : `MODEL · ${detector.toUpperCase()}`;
 }
 
 /** Space Mono, matching the DOM chips; system mono as fallback. */
@@ -38,6 +46,11 @@ const SECTOR_SHORT: Readonly<Record<SpatialSector, string>> = {
 };
 
 type Ctx = CanvasRenderingContext2D;
+
+/** Canonical labels are snake_case (`auto_rickshaw`); the HUD shows them as words. */
+export function hudLabel(label: string): string {
+  return label.replace(/_+/gu, ' ').toUpperCase();
+}
 
 /** Rounded-rectangle path with a manual fallback for engines without `ctx.roundRect`. */
 function roundedRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
@@ -117,6 +130,7 @@ export function renderHud(
   decay: readonly DetectedObjectRecord[],
   now: number,
   scale: number,
+  detectorLabel: string | null = null,
 ): void {
   const { canvasWidth: w, canvasHeight: h } = hud;
   ctx.clearRect(0, 0, w, h);
@@ -157,7 +171,7 @@ export function renderHud(
     ctx.stroke();
     ctx.setLineDash([]);
     const ago = Math.max(1, Math.round((now - r.timestamp) / 1000));
-    const text = `${r.label.toUpperCase()} (${ago}S AGO)`;
+    const text = `${hudLabel(r.label)} (${ago}S AGO)`;
     const tw = ctx.measureText(text).width;
     const gh = px(24);
     const gx = Math.min(Math.max(0, x + px(6)), Math.max(0, w - tw - px(16)));
@@ -191,7 +205,7 @@ export function renderHud(
     drawCornerBrackets(ctx, bx, by, bw, bh, radius, px(18));
     ctx.restore();
 
-    const tag = `${box.isThreat ? '⚠ ' : ''}${box.label.toUpperCase()} · ${SECTOR_SHORT[box.sector]} · ${box.proximity}`;
+    const tag = `${box.isThreat ? '⚠ ' : ''}${hudLabel(box.label)} · ${SECTOR_SHORT[box.sector]} · ${box.proximity}`;
     ctx.font = `${box.isThreat ? 700 : 400} ${px(LABEL_PX)}px ${MONO}`;
     const textW = ctx.measureText(tag).width;
     const padX = px(11);
@@ -212,5 +226,19 @@ export function renderHud(
     );
     ctx.fillStyle = WHITE_BRIGHT;
     ctx.fillText(tag, tagX + padX, tagY + tagH / 2);
+  }
+
+  // 4. Active detector (YOLO-IN / COCO-SSD), a small ghost chip under the zone-chip row.
+  if (detectorLabel) {
+    ctx.save();
+    ctx.font = `400 ${px(LABEL_PX)}px ${MONO}`;
+    const dw = ctx.measureText(detectorLabel).width + px(16);
+    const dh = px(24);
+    const dx = px(8);
+    const dy = topReserve;
+    drawChip(ctx, dx, dy, dw, dh, scale, GHOST_FILL, PILL_STROKE);
+    ctx.fillStyle = GHOST_TEXT;
+    ctx.fillText(detectorLabel, dx + px(8), dy + dh / 2);
+    ctx.restore();
   }
 }

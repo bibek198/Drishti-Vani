@@ -7,3 +7,4 @@ export * from './speechIngestion';
 export * from './toneGenerator';
 export * from './intentRouter';
 export * from './responseComposer';
+export * from './wisprCue';

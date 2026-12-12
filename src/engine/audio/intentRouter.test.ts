@@ -11,7 +11,7 @@ function route(raw: string) {
 const CASES: Array<[string, RecognizedIntentType, string | undefined, LanguageTag]> = [
   // PRD FR-2.3 examples
   ['Where is my bottle?', 'FIND_OBJECT', 'bottle', 'en-IN'],
-  ['Chashma kidhar hai?', 'FIND_OBJECT', 'glasses', 'hi-IN'],
+  ['Chashma kidhar hai?', 'FIND_OBJECT', 'spectacles', 'hi-IN'],
   ['Bottle kyan che?', 'FIND_OBJECT', 'bottle', 'gu-IN'],
   ['What is in front of me?', 'SCENE_SUMMARY', undefined, 'en-IN'],
   ['Samne kya hai?', 'SCENE_SUMMARY', undefined, 'hi-IN'],
@@ -30,7 +30,7 @@ const CASES: Array<[string, RecognizedIntentType, string | undefined, LanguageTa
   // Lexicon normalization
   ['Paani kahan hai', 'FIND_OBJECT', 'bottle', 'hi-IN'],
   ['Kursi kidhar hai', 'FIND_OBJECT', 'chair', 'hi-IN'],
-  ['mera phone kahan hai', 'FIND_OBJECT', 'cell phone', 'hi-IN'],
+  ['mera phone kahan hai', 'FIND_OBJECT', 'phone', 'hi-IN'],
   ['बोतल कहां है', 'FIND_OBJECT', 'bottle', 'hi-IN'],
   ['रास्ता साफ है', 'CLEARANCE_CHECK', undefined, 'hi-IN'],
 ];

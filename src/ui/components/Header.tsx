@@ -6,47 +6,29 @@ interface HeaderProps {
   onToggleCurtain: () => void;
   onOpenSettings: () => void;
   speechEngine: SpeechMode;
-  webSpeechSupported: boolean;
+  /** The Wispr Flow dictation field has focus, so dictation will reach the app. */
   microphoneActive: boolean;
-  onSpeechEngineChange: (mode: SpeechMode) => void;
 }
 
-/** Exact visible text of the speech-input control (the two segments joined by one space). */
-const SPEECH_VISIBLE_LABEL = 'WISPR WEB SPEECH';
 /** Exact visible text of the Parda switch. */
 const PARDA_VISIBLE_LABEL = 'PARDA';
 
-const SEGMENT =
-  'dv-t flex min-h-10 flex-1 items-center justify-center rounded-full px-3.5 font-mono text-[12px] tracking-[1.5px] whitespace-nowrap sm:flex-none sm:px-[18px]';
-
 /**
  * Retro pill header: floating eye disc + dot-matrix wordmark on the left; status chip,
- * recessed WISPR | WEB SPEECH control, PARDA switch and Settings disc on the right.
- * Phones: a rounded card — identity + Settings on top, the controls wrap beneath.
- * The speech control and the Parda switch are each rendered ONCE (unique ids / selectors).
+ * a fixed VOICE · WISPR FLOW label (Wispr Flow is the only voice input), PARDA switch and
+ * Settings disc on the right. Phones: a rounded card, identity + Settings on top, the controls
+ * wrapping beneath. The Parda switch is rendered ONCE (unique id / selector).
  */
 export function Header({
   curtainEnabled,
   onToggleCurtain,
   onOpenSettings,
   speechEngine,
-  webSpeechSupported,
   microphoneActive,
-  onSpeechEngineChange,
 }: HeaderProps) {
-  const isWispr = speechEngine === 'WISPR_FLOW_DESKTOP';
-  const switchBlocked = isWispr && !webSpeechSupported;
-  const modeDescription = isWispr
-    ? 'Wispr Flow desktop dictation'
-    : `browser Web Speech, microphone ${microphoneActive ? 'on' : 'off'}`;
-  const speechLabel = switchBlocked
-    ? `${SPEECH_VISIBLE_LABEL}. Speech input is ${modeDescription}; Web Speech is not supported in this browser.`
-    : `${SPEECH_VISIBLE_LABEL}. Speech input is ${modeDescription}; activate to switch.`;
-
-  const statusText = isWispr
-    ? 'WISPR · READY'
-    : `WEB SPEECH · MIC ${microphoneActive ? 'ON' : 'OFF'}`;
-  const statusDot = !isWispr && microphoneActive ? 'bg-ok' : 'bg-ink';
+  const how = speechEngine === 'WISPR_FLOW_MOBILE' ? 'BUBBLE' : 'HOTKEY';
+  const statusText = microphoneActive ? `WISPR · READY (${how})` : 'WISPR · PRESS ASK';
+  const statusDot = microphoneActive ? 'bg-ok' : 'bg-ink';
 
   return (
     <header className="dv-card flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[28px] py-3.5 pr-3.5 pl-4 lg:gap-x-2.5 lg:rounded-full">
@@ -101,21 +83,10 @@ export function Header({
           {statusText}
         </div>
 
-        {/* Speech input: ONE toggle button drawn as a recessed two-segment control. */}
-        <button
-          type="button"
-          onClick={() => {
-            onSpeechEngineChange(isWispr ? 'WEB_SPEECH_MOBILE' : 'WISPR_FLOW_DESKTOP');
-          }}
-          disabled={switchBlocked}
-          aria-label={speechLabel}
-          className="dv-recess order-1 flex w-full gap-0.5 rounded-full border-0 p-1 disabled:cursor-not-allowed sm:order-2 sm:w-auto"
-        >
-          <span className={`${SEGMENT} ${isWispr ? 'dv-on text-ink' : 'text-ink-2'}`}>WISPR</span>{' '}
-          <span className={`${SEGMENT} ${isWispr ? 'text-ink-2' : 'dv-on text-ink'}`}>
-            WEB SPEECH
-          </span>
-        </button>
+        {/* Voice input is fixed: Wispr Flow only (no other speech-to-text engine). */}
+        <p className="dv-recess order-1 m-0 flex min-h-12 w-full items-center justify-center rounded-full px-[18px] font-mono text-[12px] tracking-[1.5px] whitespace-nowrap text-ink sm:order-2 sm:w-auto">
+          VOICE · WISPR FLOW
+        </p>
 
         {/* Parda privacy curtain switch. Exactly one in the DOM. */}
         <button

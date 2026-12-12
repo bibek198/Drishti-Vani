@@ -8,7 +8,7 @@ export type AcousticVerdict = { valid: true } | { valid: false; reason: Acoustic
 // Romanized interrogative / semantic anchors (TRD §5.3), extended with English query words.
 const LATIN_ANCHORS =
   /\b(kya|kahan|kahaan|kidhar|su|shu|che|chhe|kyan|hai|rasta|rasto|saaf|saf|aage|aagal|agal|samne|samane|dekho|batao|padho|parho|bottle|botal|chair|kursi|note|rupaye|dawa|dava|curtain|parda|privacy|camera|clear|path|where|what|find|read|is|phone|front|ahead|naam|nam|ketla|ketala|kitne|kitane)\b/iu;
-// Native-script anchors: Web Speech hi-IN often returns Devanagari. No \b for non-ASCII.
+// Native-script anchors: Wispr Flow often returns Devanagari for Hindi. No \b for non-ASCII.
 const NATIVE_ANCHORS =
   /(क्या|कहाँ|कहां|किधर|है|रास्ता|साफ|आगे|देखो|बताओ|पढ़ो|बोतल|कुर्सी|नोट|रुपये|दवा|पर्दा|શું|છે|ક્યાં|રસ્તો)/u;
 

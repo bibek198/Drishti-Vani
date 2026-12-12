@@ -1,0 +1,13 @@
+{
+  "format": "yolo-tfjs-graph",
+  "arch": "best",
+  "inputSize": 640,
+  "inputLayout": "NHWC",
+  "inputRange": [
+    0,
+    1
+  ],
+  "output": "[1, 4 + nc, N] xywh (no NMS)",
+  "letterboxPad": 114,
+  "numClasses": 59
+}

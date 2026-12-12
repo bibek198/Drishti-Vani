@@ -1,0 +1,61 @@
+{
+  "name": "lateral-crossing-left",
+  "frameWidth": 640,
+  "frameHeight": 480,
+  "frames": [
+    {
+      "t": 0,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [-96.9, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    {
+      "t": 250,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [-21.6, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    {
+      "t": 500,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [53.8, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    {
+      "t": 750,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [129.1, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    {
+      "t": 1000,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [204.5, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    {
+      "t": 1250,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [279.8, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    {
+      "t": 1500,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [355.2, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    {
+      "t": 1750,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [430.5, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    {
+      "t": 2000,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [505.9, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    {
+      "t": 2250,
+      "detections": [{ "class": "motorcycle", "score": 0.85, "bbox": [581.2, 240, 190.9, 123.5] }],
+      "egoSpeedMps": 0
+    },
+    { "t": 2500, "detections": [], "egoSpeedMps": 0 },
+    { "t": 2750, "detections": [], "egoSpeedMps": 0 },
+    { "t": 3000, "detections": [], "egoSpeedMps": 0 }
+  ],
+  "events": [{ "id": "bike", "startMs": 0, "endMs": 3000, "tier": "DANGER", "kind": "VEHICLE" }]
+}

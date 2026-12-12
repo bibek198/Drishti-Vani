@@ -46,9 +46,10 @@ function statusKind(view: AnswerView): StatusKind {
 }
 
 function idleLabel(view: AnswerView): string {
-  if (view.speechEngine === 'WISPR_FLOW_DESKTOP') return 'Ready · dictate with Wispr Flow';
-  if (view.mic.listening) return 'Listening hands-free';
-  return 'Ready · tap Ask to speak';
+  if (!view.mic.listening) return 'Press Ask, then speak with Wispr Flow';
+  return view.speechEngine === 'WISPR_FLOW_MOBILE'
+    ? 'Ready · speak with the Wispr Flow bubble'
+    : 'Ready · hold the Wispr Flow hotkey';
 }
 
 interface StatusContent {
@@ -82,11 +83,11 @@ function statusContent(kind: StatusKind, view: AnswerView): StatusContent {
 
 function inputBadge(view: AnswerView): string | null {
   const { inputMethod, source } = view;
-  if (inputMethod === 'DICTATION' || (source === 'WISPR_FLOW_DESKTOP' && inputMethod !== 'TYPED')) {
+  const wisprSource = source === 'WISPR_FLOW_DESKTOP' || source === 'WISPR_FLOW_MOBILE';
+  if (inputMethod === 'DICTATION' || (wisprSource && inputMethod !== 'TYPED')) {
     return 'VIA WISPR FLOW';
   }
   if (inputMethod === 'TYPED') return 'TYPED';
-  if (inputMethod === 'SPEECH') return 'MICROPHONE';
   if (inputMethod === 'SIMULATOR' || source === 'EVALUATOR_HUD_SIMULATOR') return 'TEST BENCH';
   return null;
 }
@@ -204,7 +205,7 @@ export function AnswerCard({ view, children }: AnswerCardProps) {
           {keyMissing && (
             <span className={PILL}>
               <KeyIcon size={14} />
-              GEMINI KEY NOT SET · CLOUD READING OFF
+              CLOUD PROXY OFF · CLOUD READING OFF
             </span>
           )}
           {!view.online && (
@@ -314,7 +315,7 @@ export function AnswerCard({ view, children }: AnswerCardProps) {
         </span>
         <span id="metric-path" className={PILL}>
           {pathLabel(view)}
-          {keyMissing && ' · GEMINI KEY NOT SET'}
+          {keyMissing && ' · CLOUD PROXY OFF'}
         </span>
       </div>
 

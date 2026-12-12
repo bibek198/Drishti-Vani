@@ -10,13 +10,13 @@ export interface DictationFieldProps {
 
 /**
  * The visible Wispr Flow target (design: the recessed input pill at the foot of the transcript
- * card). Wispr Flow (desktop dictation) types into this field; the engine bridge listens to
- * input/Enter on it and clears it on commit — no submit logic here. The send disc just replays
- * an Enter keydown so the bridge commits. Doubles as a typing fallback on phones.
+ * card). Wispr Flow (desktop hotkey or mobile bubble) types into this field; the engine bridge
+ * listens to input/Enter on it and clears it on commit, so there is no submit logic here. The
+ * send disc just replays an Enter keydown so the bridge commits. Sighted helpers can type too.
  */
 export function DictationField({ inputRef, speechEngine, interim }: DictationFieldProps) {
   const [focused, setFocused] = useState(false);
-  const wispr = speechEngine === 'WISPR_FLOW_DESKTOP';
+  const mobile = speechEngine === 'WISPR_FLOW_MOBILE';
   const typing = focused && interim.trim() !== '';
 
   return (
@@ -39,7 +39,9 @@ export function DictationField({ inputRef, speechEngine, interim }: DictationFie
           spellCheck={false}
           enterKeyHint="send"
           aria-describedby="wispr-dictation-hint"
-          placeholder="Dictate with Wispr or type, then Enter"
+          placeholder={
+            mobile ? 'Speak with the Wispr Flow bubble' : 'Hold the Wispr Flow hotkey and speak'
+          }
           onFocus={() => {
             setFocused(true);
           }}
@@ -74,7 +76,7 @@ export function DictationField({ inputRef, speechEngine, interim }: DictationFie
 
       <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2 font-mono text-[11px] tracking-[1.5px]">
         <p id="wispr-dictation-hint" className="text-ink-2">
-          {wispr ? 'POWERED BY WISPR FLOW DICTATION' : 'TYPING ALSO WORKS'} · ENTER TO SEND
+          VOICE INPUT: WISPR FLOW (REQUIRED) · {mobile ? 'BUBBLE' : 'HOTKEY'}
         </p>
         {typing && (
           <p className="text-ink inline-flex items-center gap-2">

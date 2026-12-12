@@ -1,7 +1,8 @@
 import { DRISHTI_CONFIG } from '../../config/constants';
-import type { AudioMutexState, LanguageTag, PlaybackType } from '../../contracts';
+import type { AudioMutexState, HazardTier, LanguageTag, PlaybackType } from '../../contracts';
 import { enforceWordLimit } from './brevity';
-import type { ToneGeneratorLike } from './toneGenerator';
+import type { VoiceOutput } from './cloudVoice';
+import { earconFor, type ToneGeneratorLike } from './toneGenerator';
 
 /** Anything that can be told to stop and restart listening (the speech ingestion bridge). */
 export interface MicrophoneController {
@@ -21,10 +22,20 @@ export type SpeakOutcome =
   /** No speech synthesis available on this device. */
   | 'UNAVAILABLE';
 
+/** Hazard earcon parameters for `playEmergency`. */
+export interface EmergencyPlaybackOptions {
+  /** DANGER: double ~1 kHz tone. CAUTION: single soft tone. Default DANGER. */
+  tier?: HazardTier;
+  /** Stereo pan toward the hazard side, -1 (left) … +1 (right). Default 0. */
+  pan?: number;
+}
+
 export interface AudioMutexEngineOptions {
   synth?: SpeechSynthesis | null;
   createUtterance?: (text: string) => SpeechSynthesisUtterance;
   tone?: ToneGeneratorLike | null;
+  /** Optional natural voices and cached alert clips (see cloudVoice.ts). */
+  voice?: VoiceOutput | null;
   rearmDelayMs?: number;
   speechRate?: number;
   now?: () => number;
@@ -61,6 +72,7 @@ export class AudioMutexEngine {
   private readonly synth: SpeechSynthesis | null;
   private readonly createUtterance: (text: string) => SpeechSynthesisUtterance;
   private readonly tone: ToneGeneratorLike | null;
+  private voice: VoiceOutput | null;
   private readonly speechRate: number;
   private readonly now: () => number;
 
@@ -77,6 +89,7 @@ export class AudioMutexEngine {
     this.synth = options.synth === undefined ? defaultSynth() : options.synth;
     this.createUtterance = options.createUtterance ?? defaultCreateUtterance;
     this.tone = options.tone ?? null;
+    this.voice = options.voice ?? null;
     this.speechRate = options.speechRate ?? 1.05;
     this.now = options.now ?? (() => Date.now());
     this.state = {
@@ -91,6 +104,11 @@ export class AudioMutexEngine {
 
   attachMicrophone(mic: MicrophoneController | null): void {
     this.mic = mic;
+  }
+
+  /** Plugs in (or removes) natural voices and the alert clip cache. */
+  setVoice(voice: VoiceOutput | null): void {
+    this.voice = voice;
   }
 
   subscribe(listener: StateListener): () => void {
@@ -138,13 +156,20 @@ export class AudioMutexEngine {
     return this.runUtterance(capped, language, gen);
   }
 
-  /** Emergency override: 880 Hz tone, then a ≤ 6-word alert. Pre-empts everything. */
-  async playEmergency(alertText: string, language: LanguageTag): Promise<SpeakOutcome> {
+  /**
+   * Hazard override: a tier earcon panned to the hazard side, then a ≤ 5-word alert.
+   * Pre-empts everything (DANGER and CAUTION both outrank normal replies).
+   */
+  async playEmergency(
+    alertText: string,
+    language: LanguageTag,
+    options: EmergencyPlaybackOptions = {},
+  ): Promise<SpeakOutcome> {
     const capped = enforceWordLimit(alertText, DRISHTI_CONFIG.EMERGENCY.MAX_ALERT_WORDS);
     const gen = this.acquire('EMERGENCY_TONE', 'EMERGENCY');
     if (this.tone) {
       try {
-        await this.tone.play();
+        await this.tone.play(earconFor(options.tier ?? 'DANGER', options.pan ?? 0));
       } catch (error) {
         console.error('[AudioMutex] tone playback failed:', error);
       }
@@ -204,7 +229,86 @@ export class AudioMutexEngine {
     return gen;
   }
 
+  /**
+   * Routes one utterance: a cached alert clip (instant), a cloud reply clip (only when the
+   * device has no voice for the language), or device speech synthesis. Alerts never wait on
+   * the network; an uncached alert is spoken by the device and cached for next time.
+   */
   private runUtterance(text: string, language: LanguageTag, gen: number): Promise<SpeakOutcome> {
+    const voice = this.voice;
+    if (voice) {
+      if (this.activePriority === 'EMERGENCY') {
+        const url = voice.cachedClip(text, language);
+        if (url) return this.runClip(url, text, language, gen, null);
+        voice.rememberAlert(text, language);
+      } else if (voice.prefersCloud(language)) {
+        return voice.fetchClip(text, language).then((url) => {
+          if (gen !== this.generation) {
+            if (url) voice.releaseClip(url);
+            return 'INTERRUPTED';
+          }
+          return url
+            ? this.runClip(url, text, language, gen, () => {
+                voice.releaseClip(url);
+              })
+            : this.runSynth(text, language, gen);
+        });
+      }
+    }
+    return this.runSynth(text, language, gen);
+  }
+
+  /** Plays a synthesized clip; falls back to device speech if the clip cannot play. */
+  private runClip(
+    url: string,
+    text: string,
+    language: LanguageTag,
+    gen: number,
+    cleanup: (() => void) | null,
+  ): Promise<SpeakOutcome> {
+    const player = this.voice?.player;
+    if (!player) {
+      cleanup?.();
+      return this.runSynth(text, language, gen);
+    }
+    return new Promise<SpeakOutcome>((resolve) => {
+      let settled = false;
+      const finish = (outcome: SpeakOutcome): void => {
+        if (settled) return;
+        settled = true;
+        cleanup?.();
+        if (this.pendingFinish === finish) this.pendingFinish = null;
+        if (gen === this.generation) {
+          this.clearSafetyTimer();
+          this.release(gen);
+          resolve(outcome);
+        } else {
+          resolve('INTERRUPTED');
+        }
+      };
+      this.pendingFinish = finish;
+      this.safetyTimer = globalThis.setTimeout(() => {
+        this.safetyTimer = null;
+        player.stop();
+        finish('COMPLETED');
+      }, estimateMaxUtteranceMs(text));
+
+      void player.play(url).then((outcome) => {
+        if (outcome === 'FAILED' && !settled && gen === this.generation) {
+          // Hand over to device speech without releasing the lock in between.
+          settled = true;
+          cleanup?.();
+          this.clearSafetyTimer();
+          if (this.pendingFinish === finish) this.pendingFinish = null;
+          resolve(this.runSynth(text, language, gen));
+          return;
+        }
+        finish(outcome === 'STOPPED' ? 'INTERRUPTED' : 'COMPLETED');
+      });
+    });
+  }
+
+  private runSynth(text: string, language: LanguageTag, gen: number): Promise<SpeakOutcome> {
     const synth = this.synth;
     if (!synth) {
       this.release(gen);
@@ -277,6 +381,7 @@ export class AudioMutexEngine {
       // Synthesis engine unavailable
     }
     this.tone?.stop();
+    this.voice?.player.stop();
     pending?.('INTERRUPTED');
   }
 

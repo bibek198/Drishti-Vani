@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Well above the 48 dp minimum: easier to find by touch exploration. -->
+    <dimen name="touch_target">64dp</dimen>
+    <dimen name="gap">16dp</dimen>
+</resources>

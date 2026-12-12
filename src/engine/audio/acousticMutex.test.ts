@@ -127,7 +127,7 @@ describe('AudioMutexEngine', () => {
     expect(mic.log).not.toContain('resume');
   });
 
-  it('emergency plays tone then a ≤ 6-word alert and rejects normal replies meanwhile', async () => {
+  it('emergency plays tone then a ≤ 5-word alert and rejects normal replies meanwhile', async () => {
     const { synth, tone, mutex } = setup();
     const emergency = mutex.playEmergency('Rukiye! Saamne se gaadi aa rahi hai jaldi', 'hi-IN');
     expect(mutex.getState().playbackType).toBe('EMERGENCY_TONE');
@@ -138,7 +138,7 @@ describe('AudioMutexEngine', () => {
     await vi.waitFor(() => {
       expect(synth.spoken).toHaveLength(1);
     });
-    expect(synth.last.text.split(' ')).toHaveLength(6);
+    expect(synth.last.text.split(' ')).toHaveLength(5);
     synth.last.onend?.();
     await expect(emergency).resolves.toBe('COMPLETED');
   });

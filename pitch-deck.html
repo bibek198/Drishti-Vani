@@ -1,0 +1,1308 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Drishti-Vani (दृष्टि-वाणी) — Pitch Deck</title>
+    <style>
+      :root {
+        --bg: #0b0f19;
+        --surface: #131b2e;
+        --surface-alt: #1e293b;
+        --border: #334155;
+        --accent: #facc15;
+        --accent-soft: rgba(250, 204, 21, 0.14);
+        --text: #ffffff;
+        --muted: #b4c0d0;
+        --alert: #ef4444;
+        --alert-soft: rgba(239, 68, 68, 0.15);
+        --proximity: #f97316;
+        --sentinel: #10b981;
+        --sentinel-soft: rgba(16, 185, 129, 0.15);
+        --speaking: #06b6d4;
+        --speaking-soft: rgba(6, 182, 212, 0.15);
+        --radius: 16px;
+        --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          'Inter',
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        overflow: hidden;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* Top navigation bar */
+      .topbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 58px;
+        padding: 0 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: rgba(11, 15, 25, 0.85);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+        z-index: 100;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: 0.02em;
+      }
+
+      .brand-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 12px var(--accent);
+      }
+
+      .brand span.devanagari {
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .slide-counter {
+        font-size: 13px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        min-width: 54px;
+        text-align: center;
+      }
+
+      .btn {
+        background: var(--surface-alt);
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 7px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.18s ease;
+      }
+
+      .btn:hover:not(:disabled) {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+
+      .btn-accent {
+        background: var(--accent);
+        color: #0b0f19;
+        border-color: var(--accent);
+      }
+
+      .btn-accent:hover {
+        background: #fde047;
+        color: #0b0f19;
+      }
+
+      /* Progress bar */
+      .progress-track {
+        position: fixed;
+        top: 58px;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: var(--surface-alt);
+        z-index: 99;
+      }
+
+      .progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, var(--accent), var(--speaking));
+        transition: width 0.3s ease;
+      }
+
+      /* Deck stage */
+      .deck {
+        position: relative;
+        width: 100%;
+        height: 100vh;
+        padding-top: 61px;
+        padding-bottom: 52px;
+      }
+
+      .slide {
+        position: absolute;
+        inset: 61px 0 52px 0;
+        padding: 32px 56px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateX(30px);
+        transition:
+          opacity 0.32s ease,
+          transform 0.32s ease;
+        overflow-y: auto;
+      }
+
+      .slide.active {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateX(0);
+      }
+
+      .slide-inner {
+        max-width: 1180px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      /* Typography */
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--accent);
+        background: var(--accent-soft);
+        border: 1px solid rgba(250, 204, 21, 0.3);
+        padding: 5px 12px;
+        border-radius: 999px;
+        margin-bottom: 14px;
+      }
+
+      h1 {
+        font-size: clamp(2.4rem, 4.4vw, 3.8rem);
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        line-height: 1.1;
+        margin-bottom: 16px;
+      }
+
+      h2 {
+        font-size: clamp(1.75rem, 2.8vw, 2.45rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.18;
+        margin-bottom: 10px;
+      }
+
+      .lead {
+        font-size: clamp(1rem, 1.35vw, 1.2rem);
+        color: var(--muted);
+        max-width: 780px;
+        margin-bottom: 26px;
+      }
+
+      .highlight {
+        color: var(--accent);
+      }
+
+      .cyan {
+        color: var(--speaking);
+      }
+
+      .green {
+        color: var(--sentinel);
+      }
+
+      .red {
+        color: var(--alert);
+      }
+
+      /* Grids & Cards */
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+      }
+
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 22px;
+        box-shadow: var(--shadow);
+      }
+
+      .card-alt {
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 20px;
+      }
+
+      .card h3 {
+        font-size: 1.08rem;
+        font-weight: 700;
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .card p,
+      .card li {
+        font-size: 0.94rem;
+        color: var(--muted);
+      }
+
+      .card ul {
+        padding-left: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .stat-num {
+        font-size: clamp(1.9rem, 2.8vw, 2.6rem);
+        font-weight: 800;
+        line-height: 1.1;
+        margin-bottom: 6px;
+      }
+
+      .stat-label {
+        font-size: 0.88rem;
+        color: var(--muted);
+      }
+
+      /* Badges & Pills */
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 20px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        color: var(--text);
+      }
+
+      .tag {
+        display: inline-block;
+        padding: 2px 9px;
+        border-radius: 6px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      .tag-edge {
+        background: var(--sentinel-soft);
+        color: var(--sentinel);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+      }
+
+      .tag-cloud {
+        background: var(--speaking-soft);
+        color: var(--speaking);
+        border: 1px solid rgba(6, 182, 212, 0.35);
+      }
+
+      .tag-alert {
+        background: var(--alert-soft);
+        color: var(--alert);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+      }
+
+      .tag-accent {
+        background: var(--accent-soft);
+        color: var(--accent);
+        border: 1px solid rgba(250, 204, 21, 0.35);
+      }
+
+      /* Tables */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: var(--surface);
+        border-radius: var(--radius);
+        overflow: hidden;
+        border: 1px solid var(--border);
+      }
+
+      th,
+      td {
+        padding: 12px 16px;
+        text-align: left;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.9rem;
+      }
+
+      th {
+        background: var(--surface-alt);
+        color: var(--accent);
+        font-weight: 700;
+        font-size: 0.82rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      td {
+        color: var(--muted);
+      }
+
+      td strong {
+        color: var(--text);
+      }
+
+      /* Cover hero layout */
+      .hero-grid {
+        display: grid;
+        grid-template-columns: 1.25fr 0.95fr;
+        gap: 32px;
+        align-items: center;
+      }
+
+      .phone-mockup {
+        background: linear-gradient(160deg, #162036, #0b0f19);
+        border: 2px solid var(--border);
+        border-radius: 26px;
+        padding: 20px;
+        box-shadow: var(--shadow);
+        position: relative;
+      }
+
+      .sector-box {
+        display: grid;
+        grid-template-columns: 35% 30% 35%;
+        height: 150px;
+        border: 1px dashed rgba(250, 204, 21, 0.55);
+        border-radius: 12px;
+        overflow: hidden;
+        margin: 12px 0;
+        background: rgba(11, 15, 25, 0.7);
+      }
+
+      .sector-col {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 10px;
+        font-size: 0.75rem;
+        color: var(--muted);
+      }
+
+      .sector-col:not(:last-child) {
+        border-right: 1px dashed rgba(250, 204, 21, 0.45);
+      }
+
+      .det-chip {
+        display: inline-block;
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 0.74rem;
+        font-weight: 700;
+      }
+
+      /* Architecture flow */
+      .flow-row {
+        display: flex;
+        align-items: stretch;
+        gap: 12px;
+        margin: 16px 0;
+      }
+
+      .flow-step {
+        flex: 1;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px;
+        position: relative;
+      }
+
+      .flow-arrow {
+        display: flex;
+        align-items: center;
+        color: var(--accent);
+        font-size: 1.4rem;
+        font-weight: 800;
+      }
+
+      /* Interactive simulator on Slide 4 */
+      .sim-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+
+      .sim-btn {
+        background: var(--surface-alt);
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 8px 13px;
+        border-radius: 10px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+
+      .sim-btn:hover,
+      .sim-btn.active {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .sim-output {
+        background: #070a12;
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--speaking);
+        border-radius: 12px;
+        padding: 16px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+      }
+
+      /* Bottom pagination dots */
+      .bottombar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 52px;
+        padding: 0 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: rgba(11, 15, 25, 0.9);
+        border-top: 1px solid var(--border);
+        z-index: 100;
+      }
+
+      .dots {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--border);
+        cursor: pointer;
+        border: none;
+        transition: all 0.2s ease;
+      }
+
+      .dot.active {
+        width: 26px;
+        border-radius: 999px;
+        background: var(--accent);
+      }
+
+      .hint {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      @media (max-width: 900px) {
+        .slide {
+          padding: 20px;
+        }
+        .hero-grid,
+        .grid-2,
+        .grid-3,
+        .grid-4 {
+          grid-template-columns: 1fr;
+        }
+        .flow-row {
+          flex-direction: column;
+        }
+        .flow-arrow {
+          justify-content: center;
+          transform: rotate(90deg);
+        }
+      }
+
+      @media print {
+        body {
+          overflow: visible;
+          background: #0b0f19 !important;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .topbar,
+        .bottombar,
+        .progress-track {
+          display: none !important;
+        }
+        .deck {
+          padding: 0;
+          height: auto;
+        }
+        .slide {
+          position: relative;
+          inset: auto;
+          opacity: 1 !important;
+          transform: none !important;
+          pointer-events: auto;
+          page-break-after: always;
+          min-height: 100vh;
+          padding: 36px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Drishti-Vani</span>
+        <span class="devanagari">दृष्टि-वाणी</span>
+      </div>
+      <div class="controls">
+        <button class="btn" id="prevBtn" aria-label="Previous slide">← Prev</button>
+        <span class="slide-counter" id="slideCounter">1 / 9</span>
+        <button class="btn" id="nextBtn" aria-label="Next slide">Next →</button>
+        <button class="btn btn-accent" onclick="window.print()" title="Print or Save as PDF">
+          Export PDF
+        </button>
+      </div>
+    </header>
+
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill" style="width: 11.1%"></div>
+    </div>
+
+    <main class="deck" id="deck">
+      <!-- SLIDE 1: COVER -->
+      <section class="slide active" data-title="Cover">
+        <div class="slide-inner hero-grid">
+          <div>
+            <span class="eyebrow">Assistive AI · Edge + Cloud Co-Pilot</span>
+            <h1>Drishti-Vani <span class="highlight">(दृष्टि-वाणी)</span></h1>
+            <p class="lead">
+              A <strong>silence-by-default</strong> visual co-pilot for blind and low-vision users
+              in India. It watches silently on-device, speaks <strong>only</strong> when asked or
+              when danger approaches, and understands Hindi, Gujarati, and English.
+            </p>
+            <div class="pill-row">
+              <span class="pill"><span class="green">●</span> On-Device Vision (≤ 4 FPS)</span>
+              <span class="pill"><span class="cyan">●</span> ≤ 20-Word Spoken Replies</span>
+              <span class="pill"><span class="red">●</span> &lt; 200 ms Looming Alerts</span>
+              <span class="pill"><span class="highlight">●</span> 85 ms Echo-Free Re-arm</span>
+            </div>
+          </div>
+
+          <div class="phone-mockup">
+            <div
+              style="
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 0.82rem;
+                color: var(--muted);
+              "
+            >
+              <span><strong style="color: var(--sentinel)">● SENTINEL ACTIVE</strong></span>
+              <span>COCO-SSD · WebGL</span>
+            </div>
+            <div class="sector-box">
+              <div class="sector-col">
+                <span>LEFT (&lt;35%)</span>
+                <span class="det-chip tag-edge">Bottle · MID</span>
+              </div>
+              <div class="sector-col">
+                <span>CENTER (35–65%)</span>
+                <span class="det-chip tag-alert">Car · LOOMING</span>
+              </div>
+              <div class="sector-col">
+                <span>RIGHT (&gt;65%)</span>
+                <span class="det-chip tag-accent">Chair · FAR</span>
+              </div>
+            </div>
+            <div
+              style="
+                background: #070a12;
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                padding: 12px;
+                font-size: 0.85rem;
+              "
+            >
+              <div style="color: var(--muted); margin-bottom: 4px">
+                User (Hinglish): <em>"Bottle kahan hai?"</em>
+              </div>
+              <div style="color: var(--speaking); font-weight: 600">
+                Drishti-Vani: "Bottle bayen taraf, thoda door hai."
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 2: PROBLEM & WHY EXISTING TOOLS FAIL -->
+      <section class="slide" data-title="The Problem">
+        <div class="slide-inner">
+          <span class="eyebrow">01 · Problem &amp; Context</span>
+          <h2>Who Has the Problem — And Why <span class="highlight">Chatty AI Fails</span></h2>
+          <p class="lead">
+            Blind and low-vision pedestrians in India rely on their ears to stay safe. Existing
+            visual-assistance apps overload their hearing, depend on flaky mobile data, or ignore
+            Indian languages.
+          </p>
+
+          <div class="grid-3">
+            <div class="card">
+              <h3><span class="red">🔇</span> Sensory Overload</h3>
+              <p>
+                Continuous scene-narration apps talk non-stop, masking traffic horns, footsteps, and
+                cane echoes that blind users depend on for spatial orientation.
+              </p>
+            </div>
+            <div class="card">
+              <h3><span class="highlight">📶</span> Cloud Latency &amp; Cost</h3>
+              <p>
+                Streaming video frames to cloud VLMs introduces 1–3s latency—too slow for an
+                approaching motorcycle—and burns mobile data and per-token API budgets.
+              </p>
+            </div>
+            <div class="card">
+              <h3><span class="cyan">🗣️</span> Language Barrier</h3>
+              <p>
+                Most assistive tools assume clean English. In India, users naturally speak
+                <strong>Hindi, Gujarati, Hinglish, and code-mixed speech</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div class="card-alt" style="margin-top: 20px; border-left: 4px solid var(--accent)">
+            <p style="font-size: 0.98rem; color: var(--text)">
+              <strong>Core Insight:</strong> A blind user doesn't want a narrator—they want a
+              <strong>silent sentinel</strong> that keeps spatial memory in the background, answers
+              concisely only when asked, and interrupts immediately only for fast-approaching
+              hazards.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 3: THE SOLUTION -->
+      <section class="slide" data-title="The Solution">
+        <div class="slide-inner">
+          <span class="eyebrow">01 · Our Solution</span>
+          <h2>Silence-by-Default <span class="green">Hybrid Edge + Cloud</span> Architecture</h2>
+          <p class="lead">
+            Drishti-Vani splits intelligence into two paths: a zero-cost, ultra-fast
+            <strong>On-Device Sentinel</strong> for spatial awareness &amp; safety, and an
+            <strong>On-Demand Cloud Bridge</strong> only for reading text, currency, and medicine.
+          </p>
+
+          <div class="flow-row">
+            <div class="flow-step">
+              <span class="tag tag-edge">1. Silent Watch</span>
+              <h3 style="margin-top: 10px">On-Device Vision</h3>
+              <p>
+                COCO-SSD (<code>lite_mobilenet_v2</code>) scans at ≤ 4 FPS on WebGL into a
+                <strong>3s active / 8s decay</strong> spatial ring buffer across 3 sectors (Left,
+                Center, Right).
+              </p>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-step">
+              <span class="tag tag-accent">2. Acoustic Gate</span>
+              <h3 style="margin-top: 10px">Multilingual Input</h3>
+              <p>
+                Filters street noise (<code>confidence ≥ 0.65</code>) and self-echoes. Routes Hindi,
+                Gujarati &amp; English queries to Edge, Cloud, or Privacy Curtain.
+              </p>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-step">
+              <span class="tag tag-cloud">3. Concise Reply</span>
+              <h3 style="margin-top: 10px">≤ 20 Words, Then Silence</h3>
+              <p>
+                Answers in the user's language via <code>AudioMutexEngine</code>, then re-arms the
+                mic <strong>85 ms</strong> after playback finishes.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-top: 14px">
+            <div class="card" style="border-color: rgba(239, 68, 68, 0.45)">
+              <h3><span class="red">🚨</span> Emergency Looming Override (&lt; 200 ms)</h3>
+              <p>
+                Tracks approaching vehicles (<code>car, truck, bus, motorcycle, bicycle</code>) via
+                EMA expansion rate (<code>dArea/dt ≥ 0.12/s</code>) or &gt; 40% center area. Fires
+                an <strong>880 Hz tone + ≤ 6-word alert + haptic pulse</strong>, pre-empting normal
+                speech.
+              </p>
+            </div>
+            <div class="card" style="border-color: rgba(16, 185, 129, 0.45)">
+              <h3><span class="green">🛡️</span> Instant Privacy Curtain (&lt; 50 ms)</h3>
+              <p>
+                Saying <em>"Parda lagao"</em> immediately disables the camera video track, halts
+                vision inference, and confirms by voice—giving users total physical privacy in
+                sensitive spaces.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 4: INTERACTIVE WALKTHROUGH -->
+      <section class="slide" data-title="How It Works">
+        <div class="slide-inner">
+          <span class="eyebrow">01 · Product Walkthrough</span>
+          <h2>One Interface, Three Languages, <span class="cyan">Zero Guesswork</span></h2>
+          <p class="lead">
+            Click any real-world query below to see how Drishti-Vani routes, resolves, and responds
+            within its strict brevity and latency budgets.
+          </p>
+
+          <div class="sim-bar" id="simBar">
+            <button
+              class="sim-btn active"
+              data-path="EDGE MEMORY (≤ 150 ms · ₹0)"
+              data-lang="hi-IN (Hinglish)"
+              data-reply='"Bottle bayen taraf, thoda door hai."'
+            >
+              "Bottle kahan hai?"
+            </button>
+            <button
+              class="sim-btn"
+              data-path="EDGE MEMORY (≤ 150 ms · ₹0)"
+              data-lang="gu-IN (Gujarati)"
+              data-reply='"Aagal rasto saaf che, koi adchan nathi."'
+            >
+              "Rasto saaf che?"
+            </button>
+            <button
+              class="sim-btn"
+              data-path="EDGE MEMORY (≤ 150 ms · ₹0)"
+              data-lang="en-IN (Indian English)"
+              data-reply='"Person ahead center, chair on your right."'
+            >
+              "What is in front of me?"
+            </button>
+            <button
+              class="sim-btn"
+              data-path="CLOUD GEMINI FLASH (On-Demand)"
+              data-lang="hi-IN (Hinglish)"
+              data-reply='"Yeh 500 rupaye ka note hai."'
+            >
+              "Yeh note kitne ka hai?"
+            </button>
+            <button
+              class="sim-btn"
+              data-path="CLOUD GEMINI FLASH (On-Demand)"
+              data-lang="hi-IN (Hinglish)"
+              data-reply='"Paracetamol 500 mg tablet hai."'
+            >
+              "Dawa padho"
+            </button>
+            <button
+              class="sim-btn"
+              data-path="INTERNAL COMMAND (< 50 ms)"
+              data-lang="hi-IN (Hinglish)"
+              data-reply='"Parda laga diya hai, camera band hai."'
+            >
+              "Parda lagao"
+            </button>
+            <button
+              class="sim-btn"
+              data-path="ACKNOWLEDGEMENT (Silent)"
+              data-lang="hi-IN"
+              data-reply="[Silence — no audio output]"
+            >
+              "Theek hai / Okay"
+            </button>
+          </div>
+
+          <div class="sim-output" id="simOutput">
+            <div>
+              <div
+                id="simMeta"
+                style="
+                  font-size: 0.8rem;
+                  color: var(--accent);
+                  font-weight: 700;
+                  margin-bottom: 4px;
+                "
+              >
+                PATH: EDGE MEMORY (≤ 150 ms · ₹0) · LANG: hi-IN (Hinglish)
+              </div>
+              <div id="simReply" style="font-size: 1.25rem; font-weight: 700; color: var(--text)">
+                "Bottle bayen taraf, thoda door hai."
+              </div>
+            </div>
+            <span class="tag tag-edge" id="simBadge">≤ 20 WORDS</span>
+          </div>
+
+          <div class="grid-3" style="margin-top: 18px">
+            <div class="card-alt">
+              <h3>⚡ Edge-First</h3>
+              <p>Object finding, scene summaries &amp; path clearance never leave the phone.</p>
+            </div>
+            <div class="card-alt">
+              <h3>🔊 Echo-Immune</h3>
+              <p>Mic pauses synchronously before TTS and re-arms 85 ms after playback ends.</p>
+            </div>
+            <div class="card-alt">
+              <h3>♿ WCAG 2.2 AAA</h3>
+              <p>
+                High-contrast UI, live ARIA alert regions, and 20 px+ typography for low vision.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 5: WHO IT IS FOR & MARKET SIZE -->
+      <section class="slide" data-title="Who It Is For">
+        <div class="slide-inner">
+          <span class="eyebrow">02 · Who It Is For</span>
+          <h2>Target Users &amp; Market Opportunity in <span class="highlight">India</span></h2>
+          <p class="lead">
+            Built for blind and low-vision Indians—and the family members, caregivers, and rehab
+            institutions supporting them.
+          </p>
+
+          <div class="grid-3" style="margin-bottom: 20px">
+            <div class="card">
+              <div class="stat-num highlight">70M+</div>
+              <div class="stat-label">
+                <strong>Total Addressable (TAM):</strong> People in India living with visual
+                impairment (NPCBVI / WHO / IAPB estimates), including ~<strong>4.95M–5M</strong>
+                blind individuals.
+              </div>
+            </div>
+            <div class="card">
+              <div class="stat-num cyan">15M–20M</div>
+              <div class="stat-label">
+                <strong>Serviceable (SAM):</strong> Smartphone-accessible blind &amp; low-vision
+                users and caregivers across Hindi, Gujarati, and English-speaking regions.
+              </div>
+            </div>
+            <div class="card">
+              <div class="stat-num green">10K–50K</div>
+              <div class="stat-label">
+                <strong>Year-1 Target (SOM):</strong> Active users onboarded via blind schools,
+                NGOs, eye hospitals, and zero-install web sharing.
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="card-alt">
+              <h3>🚶 Daily Commuters</h3>
+              <p>
+                Young &amp; working-age blind adults navigating streets, crossings, and shops who
+                need fast vehicle warnings without constant chatter.
+              </p>
+            </div>
+            <div class="card-alt">
+              <h3>👵 Low-Vision Seniors</h3>
+              <p>
+                Elderly users with cataract, glaucoma, or diabetic retinopathy needing quick
+                medicine-strip and currency-note reading.
+              </p>
+            </div>
+            <div class="card-alt">
+              <h3>🏫 Rehab &amp; Caregivers</h3>
+              <p>
+                Trainers and families using the built-in <strong>Evaluator HUD</strong> &amp; quick
+                test bench to onboard and assist users safely.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 6: WHAT IT DEPENDS ON -->
+      <section class="slide" data-title="Dependencies">
+        <div class="slide-inner">
+          <span class="eyebrow">03 · What It Depends On</span>
+          <h2>Voice Tools, AI Models &amp; <span class="cyan">Core Services</span></h2>
+          <p class="lead">
+            Drishti-Vani is engineered as a lightweight static web app—no heavy backend
+            servers—using four clear dependency layers.
+          </p>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Layer</th>
+                <th>Service / Tool Used</th>
+                <th>Role in Drishti-Vani</th>
+                <th>Cost Profile</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>On-Device Vision</strong></td>
+                <td>TensorFlow.js + <code>coco-ssd</code> (lite MobileNet v2, WebGL)</td>
+                <td>4 FPS object detection, 3-sector spatial memory, looming vehicle alerts</td>
+                <td><span class="tag tag-edge">₹0 / Free</span> (browser-cached)</td>
+              </tr>
+              <tr>
+                <td><strong>Voice Input</strong></td>
+                <td>Wispr Flow (desktop) · Web Speech API (<code>hi-IN</code> mobile)</td>
+                <td>Unified through one Acoustic Gate + duplicate/noise filter</td>
+                <td><span class="tag tag-edge">Free</span> (OS/Browser native)</td>
+              </tr>
+              <tr>
+                <td><strong>Voice Output &amp; Tone</strong></td>
+                <td>Browser <code>speechSynthesis</code> + Web Audio API + Haptics</td>
+                <td>≤ 20-word TTS, 880 Hz emergency beep, vibration patterns</td>
+                <td><span class="tag tag-edge">₹0 / Free</span> (on-device)</td>
+              </tr>
+              <tr>
+                <td><strong>Cloud Vision (Optional)</strong></td>
+                <td>
+                  Google Gemini Flash (<code>gemini-1.5-flash</code> /
+                  <code>VITE_GEMINI_MODEL</code>)
+                </td>
+                <td>Currency denomination, medicine strip OCR, open-ended "what is this"</td>
+                <td><span class="tag tag-cloud">Pay-per-use</span> (on-demand only)</td>
+              </tr>
+              <tr>
+                <td><strong>Hosting &amp; CI/CD</strong></td>
+                <td>Static HTTPS Host (GitHub Pages + GitHub Actions)</td>
+                <td>Serves app over HTTPS (required for camera/mic) + runs 11 E2E checks</td>
+                <td><span class="tag tag-edge">₹0 / Free</span> (static)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SLIDE 7: RISK & RESILIENCE -->
+      <section class="slide" data-title="Dependency Risks">
+        <div class="slide-inner">
+          <span class="eyebrow">03 · Dependency Resilience</span>
+          <h2>What Happens If Tools Get <span class="red">Costly or Stop Working?</span></h2>
+          <p class="lead">
+            Every external service is isolated behind clean interfaces so a cloud outage, price
+            hike, or browser quirk never breaks core user safety.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3><span class="cyan">☁️</span> Gemini API Gets Costly or Stops</h3>
+              <ul>
+                <li>
+                  <strong>Blast Radius:</strong> Only currency/medicine OCR is affected. Spatial
+                  memory, clearance checks, and emergency alerts stay
+                  <strong>100% functional</strong>.
+                </li>
+                <li>
+                  <strong>Graceful Fallback:</strong> <code>GeminiClient</code> never crashes—it
+                  speaks a short localized <em>"cloud unavailable"</em> message.
+                </li>
+                <li>
+                  <strong>Mitigation:</strong> Only 1 JPEG frame per explicit query (≤ 60 output
+                  tokens). Model is swappable via <code>VITE_GEMINI_MODEL</code> to cheaper Flash
+                  models or a self-hosted VLM.
+                </li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <h3><span class="highlight">🎙️</span> Wispr Flow / Web Speech Issues</h3>
+              <ul>
+                <li>
+                  <strong>Wispr Flow Unavailable:</strong> Only desktop convenience; mobile &amp;
+                  desktop switch seamlessly to the built-in <strong>Web Speech API</strong>.
+                </li>
+                <li>
+                  <strong>Chrome TTS Hang Quirk:</strong> <code>AudioMutexEngine</code> runs an
+                  utterance timeout watchdog so a missed <code>onend</code> never locks the mic.
+                </li>
+                <li>
+                  <strong>Future-Proofing:</strong> <code>SpeechIngestionBridge</code> can plug in
+                  on-device Whisper/Vosk STT or Piper TTS in a PWA/native shell.
+                </li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <h3><span class="green">📦</span> TF.js Model CDN Unreachable</h3>
+              <ul>
+                <li>
+                  <strong>Current State:</strong> Weights load from Google's TF.js storage on first
+                  visit, then stay cached in the browser.
+                </li>
+                <li>
+                  <strong>Mitigation:</strong> Bundle COCO-SSD weights directly in
+                  <code>public/models/</code> + Service Worker for 100% offline first-load.
+                </li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <h3><span class="red">🔑</span> Client-Side API Key Exposure</h3>
+              <ul>
+                <li>
+                  <strong>Current State:</strong> Static build embeds
+                  <code>VITE_GEMINI_API_KEY</code>
+                  (domain-restricted for demos).
+                </li>
+                <li>
+                  <strong>Scale Fix:</strong> Route cloud queries through a lightweight serverless
+                  proxy (Cloudflare Worker / Edge Function) with rate limits &amp; user auth.
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 8: LAUNCH PLAN -->
+      <section class="slide" data-title="Launch Plan">
+        <div class="slide-inner">
+          <span class="eyebrow">04 · Launch &amp; Growth Plan</span>
+          <h2>How We Reach First Users &amp; <span class="green">Scale Across India</span></h2>
+          <p class="lead">
+            A three-phase rollout leveraging institutional trust, zero-install web distribution, and
+            vernacular word-of-mouth.
+          </p>
+
+          <div class="grid-3">
+            <div class="card" style="border-top: 4px solid var(--accent)">
+              <span class="tag tag-accent">Phase 1 · Months 1–2</span>
+              <h3 style="margin-top: 10px">Field Pilots &amp; NGOs</h3>
+              <ul>
+                <li>
+                  Partner with 3–5 blind schools &amp; low-vision clinics (e.g., Gujarat &amp; Delhi
+                  NCR) for supervised street &amp; home trials.
+                </li>
+                <li>
+                  Validate real-device Hindi/Gujarati TTS clarity, mid-range Android thermals, and
+                  noisy market acoustic gating.
+                </li>
+                <li>Use the built-in Evaluator HUD to log latency &amp; accuracy metrics.</li>
+              </ul>
+            </div>
+
+            <div class="card" style="border-top: 4px solid var(--speaking)">
+              <span class="tag tag-cloud">Phase 2 · Months 3–4</span>
+              <h3 style="margin-top: 10px">Zero-Install PWA Launch</h3>
+              <ul>
+                <li>
+                  Launch as an installable HTTPS PWA—works on any Android Chrome phone via a single
+                  link, zero Play Store friction.
+                </li>
+                <li>
+                  Distribute 60-second WhatsApp audio/video onboarding guides for caregivers and
+                  family members.
+                </li>
+                <li>Enable serverless API proxy with a free daily cloud OCR quota per user.</li>
+              </ul>
+            </div>
+
+            <div class="card" style="border-top: 4px solid var(--sentinel)">
+              <span class="tag tag-edge">Phase 3 · Months 5–12</span>
+              <h3 style="margin-top: 10px">Vernacular &amp; Institutional Scale</h3>
+              <ul>
+                <li>
+                  Expand <code>intentRouter</code> to Marathi, Tamil, Telugu, and Bengali using the
+                  existing <code>LanguageTag</code> architecture.
+                </li>
+                <li>
+                  Partner with CSR foundations &amp; state disability boards for sponsored cloud OCR
+                  credits.
+                </li>
+                <li>
+                  <strong>North Star:</strong> &gt;80% queries resolved free on-device, 30-day
+                  retention.
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 9: SUMMARY / CTA -->
+      <section class="slide" data-title="Summary">
+        <div class="slide-inner" style="text-align: center">
+          <span class="eyebrow">Summary · Ready for Real-World Impact</span>
+          <h1>
+            Built with <span class="highlight">Restraint</span>, Verified for
+            <span class="green">Safety</span>
+          </h1>
+          <p class="lead" style="margin: 0 auto 28px auto">
+            Drishti-Vani proves assistive AI doesn't need to be loud, expensive, or English-only.
+          </p>
+
+          <div class="grid-4" style="text-align: left; margin-bottom: 26px">
+            <div class="card-alt">
+              <div class="stat-num highlight">≤ 20</div>
+              <div class="stat-label">Words max per spoken reply (≤ 6 for emergencies)</div>
+            </div>
+            <div class="card-alt">
+              <div class="stat-num green">≤ 150 ms</div>
+              <div class="stat-label">Edge query-to-speech latency, ₹0 cloud cost</div>
+            </div>
+            <div class="card-alt">
+              <div class="stat-num cyan">3</div>
+              <div class="stat-label">Languages: Hindi, Gujarati, English + code-mixing</div>
+            </div>
+            <div class="card-alt">
+              <div class="stat-num" style="color: #fff">11</div>
+              <div class="stat-label">Automated E2E acceptance checks (AC1–AC7, A11Y, MEM)</div>
+            </div>
+          </div>
+
+          <div class="pill-row" style="justify-content: center">
+            <span class="pill">Live Demo: <strong>bibek198.github.io/Drishti-Vani</strong></span>
+            <span class="pill"
+              >Stack: <strong>React · TypeScript · TF.js · Gemini Flash</strong></span
+            >
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="bottombar">
+      <div class="dots" id="dots"></div>
+      <div class="hint">
+        Use <strong>← / →</strong> or <strong>Space</strong> to navigate · Click
+        <strong>Export PDF</strong> to save slides
+      </div>
+    </footer>
+
+    <script>
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const counter = document.getElementById('slideCounter');
+      const progress = document.getElementById('progressFill');
+      const dotsContainer = document.getElementById('dots');
+      let current = 0;
+
+      slides.forEach((slide, idx) => {
+        const dot = document.createElement('button');
+        dot.className = 'dot' + (idx === 0 ? ' active' : '');
+        dot.title = slide.dataset.title || `Slide ${idx + 1}`;
+        dot.setAttribute('aria-label', `Go to slide ${idx + 1}`);
+        dot.addEventListener('click', () => goTo(idx));
+        dotsContainer.appendChild(dot);
+      });
+
+      const dots = Array.from(document.querySelectorAll('.dot'));
+
+      function goTo(index) {
+        if (index < 0 || index >= slides.length) return;
+        slides[current].classList.remove('active');
+        dots[current].classList.remove('active');
+        current = index;
+        slides[current].classList.add('active');
+        dots[current].classList.add('active');
+        counter.textContent = `${current + 1} / ${slides.length}`;
+        progress.style.width = `${((current + 1) / slides.length) * 100}%`;
+        prevBtn.disabled = current === 0;
+        nextBtn.disabled = current === slides.length - 1;
+      }
+
+      prevBtn.addEventListener('click', () => goTo(current - 1));
+      nextBtn.addEventListener('click', () => goTo(current + 1));
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === ' ') {
+          e.preventDefault();
+          goTo(current + 1);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          goTo(current - 1);
+        }
+      });
+
+      // Interactive query simulator on Slide 4
+      const simBtns = Array.from(document.querySelectorAll('.sim-btn'));
+      const simMeta = document.getElementById('simMeta');
+      const simReply = document.getElementById('simReply');
+      const simBadge = document.getElementById('simBadge');
+
+      simBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          simBtns.forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          const path = btn.dataset.path;
+          const lang = btn.dataset.lang;
+          simMeta.textContent = `PATH: ${path} · LANG: ${lang}`;
+          simReply.textContent = btn.dataset.reply;
+          if (path.includes('CLOUD')) {
+            simBadge.textContent = 'GEMINI FLASH';
+            simBadge.className = 'tag tag-cloud';
+          } else if (path.includes('SILENT')) {
+            simBadge.textContent = '0 WORDS';
+            simBadge.className = 'tag tag-accent';
+          } else {
+            simBadge.textContent = '≤ 20 WORDS';
+            simBadge.className = 'tag tag-edge';
+          }
+        });
+      });
+
+      goTo(0);
+    </script>
+  </body>
+</html>

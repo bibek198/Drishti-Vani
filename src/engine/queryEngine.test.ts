@@ -55,7 +55,6 @@ function setup(opts: { cloud?: CloudInspector | null; frame?: boolean } = {}) {
   engine.start();
   const bridge = new SpeechIngestionBridge({
     bus,
-    createRecognition: () => null,
     now: () => clock,
   });
   const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -91,7 +90,7 @@ describe('QueryEngine', () => {
     const s = setup();
     s.seeBottleRight();
     s.tick(4_000);
-    s.bridge.ingest('where is my bottle', 'WEB_SPEECH_MOBILE', 0.9);
+    s.bridge.ingest('where is my bottle', 'WISPR_FLOW_MOBILE', 0.9);
     await s.flush();
     expect(s.spoken[0]?.text).toBe('Bottle was on your right 4 seconds ago.');
   });
@@ -125,7 +124,8 @@ describe('QueryEngine', () => {
   it('Sequence 2: identify → Gemini → capped reply with GEMINI_VLM path', async () => {
     const cloud = new DeferredCloud();
     const s = setup({ cloud });
-    s.bridge.injectSimulated('Yeh kaunsa note hai?', 'hi-IN');
+    // Money questions take the structured reading path (queryEngine.reading.test.ts).
+    s.bridge.injectSimulated('Yeh kya hai?', 'hi-IN');
     await s.flush();
     expect(cloud.calls[0]).toMatchObject({
       base64Jpeg: 'QUJD',
@@ -133,9 +133,9 @@ describe('QueryEngine', () => {
       frameCaptureMs: 5,
     });
     expect(s.spoken).toHaveLength(0);
-    cloud.answer('Yeh 500 rupaye ka note hai.');
+    cloud.answer('Ek laal rang ki kitaab hai.');
     await s.flush();
-    expect(s.spoken[0]?.text).toBe('Yeh 500 rupaye ka note hai.');
+    expect(s.spoken[0]?.text).toBe('Ek laal rang ki kitaab hai.');
     expect(s.answers[0]?.resolutionPath).toBe('GEMINI_VLM');
   });
 
@@ -168,8 +168,10 @@ describe('QueryEngine', () => {
 
   it('tracks the last query language for emergency alerts', async () => {
     const s = setup();
+    expect(s.engine.getLastQueryLanguage()).toBeNull();
     s.bridge.injectSimulated('Aagal su che?');
     await s.flush();
     expect(s.engine.getLastLanguage()).toBe('gu-IN');
+    expect(s.engine.getLastQueryLanguage()).toBe('gu-IN');
   });
 });
