@@ -62,14 +62,14 @@ const hazard = (active: boolean): AppAction => {
 };
 
 function run(actions: AppAction[], start?: AppViewState): AppViewState {
-  return actions.reduce(appReducer, start ?? createInitialState('WISPR_FLOW_DESKTOP', true, 0));
+  return actions.reduce(appReducer, start ?? createInitialState('WISPR_FLOW_DESKTOP', 0));
 }
 
 const ready: AppAction = { type: 'INIT_READY', backend: 'webgl' };
 
 describe('appReducer state machine', () => {
   it('starts initializing and becomes silent idle when ready', () => {
-    const s0 = createInitialState('WISPR_FLOW_DESKTOP', true, 0);
+    const s0 = createInitialState('WISPR_FLOW_DESKTOP', 0);
     expect(s0.systemState).toBe('STATE_INITIALIZING');
     expect(run([ready]).systemState).toBe('STATE_SILENT_IDLE');
   });
@@ -208,14 +208,14 @@ describe('appReducer state machine', () => {
         tensorCount: 250,
         vehicleInView: false,
       },
-      { type: 'SPEECH_ENGINE', mode: 'WEB_SPEECH_MOBILE' },
+      { type: 'SPEECH_ENGINE', mode: 'WISPR_FLOW_MOBILE' },
       { type: 'AUDIO_UNLOCKED' },
       { type: 'LUMINANCE', value: 31 },
     ]);
     expect(s.hardware.fps).toBe(3.9);
     expect(s.telemetry.lastFrameProcessingMs).toBe(33);
     expect(s.ui.tensorCount).toBe(250);
-    expect(s.ui.speechEngine).toBe('WEB_SPEECH_MOBILE');
+    expect(s.ui.speechEngine).toBe('WISPR_FLOW_MOBILE');
     expect(s.ui.audioUnlocked).toBe(true);
     expect(s.hardware.sceneLuminance).toBe(31);
   });
@@ -223,7 +223,7 @@ describe('appReducer state machine', () => {
 
 describe('cloud configuration status', () => {
   it('defaults to "key not set" and records the runtime report', () => {
-    const s0 = createInitialState('WISPR_FLOW_DESKTOP', true, 0);
+    const s0 = createInitialState('WISPR_FLOW_DESKTOP', 0);
     expect(s0.ui.cloudConfigured).toBe(false);
     expect(run([{ type: 'CLOUD_STATUS', configured: true }]).ui.cloudConfigured).toBe(true);
     expect(run([{ type: 'CLOUD_STATUS', configured: false }], s0)).toBe(s0);

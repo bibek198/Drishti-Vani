@@ -84,25 +84,22 @@ export function MicMeter({
   let label: string;
   if (systemState === 'STATE_EMERGENCY') {
     mode = 'alert';
-    label = 'ALERT · 880 HZ';
+    label = 'ALERT · 1 KHZ';
   } else if (systemState === 'STATE_SPEAKING') {
     mode = 'speaking';
     label = 'SPEAKING';
   } else if (interim.trim() !== '') {
     mode = 'hearing';
     label = 'HEARING';
-  } else if (mic.listening) {
-    mode = 'listening';
-    label = 'LISTENING';
-  } else if (mic.error) {
-    mode = 'idle';
-    label = 'MIC BLOCKED';
   } else if (curtainEnabled) {
     mode = 'idle';
-    label = 'PARDA · MIC ON';
+    label = 'PARDA · WISPR ON';
+  } else if (mic.listening) {
+    mode = 'idle';
+    label = speechEngine === 'WISPR_FLOW_MOBILE' ? 'WISPR · BUBBLE READY' : 'WISPR · HOTKEY READY';
   } else {
     mode = 'idle';
-    label = speechEngine === 'WISPR_FLOW_DESKTOP' ? 'WISPR · READY' : 'WEB SPEECH · READY';
+    label = 'WISPR · PRESS ASK';
   }
 
   const animating = mode !== 'idle' && !reducedMotion;

@@ -2,17 +2,21 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionBar } from './components/ActionBar';
 import { AnswerCard } from './components/AnswerCard';
 import { CameraViewport } from './components/CameraViewport';
+import { DepthSettings } from './components/DepthSettings';
+import { ConsentCard } from './components/ConsentCard';
 import { DictationField } from './components/DictationField';
 import { EmergencyAlertRegion } from './components/EmergencyAlertRegion';
 import { EvaluatorHUD } from './components/EvaluatorHUD';
 import { HazardBanner } from './components/HazardBanner';
 import { MicMeter } from './components/MicMeter';
+import { PrivacySettings } from './components/PrivacySettings';
 import { Header } from './components/Header';
 import { SettingsSheet } from './components/SettingsSheet';
 import { Sheet } from './components/Sheet';
 import { StatusBanner } from './components/StatusBanner';
 import { TestBench } from './components/TestBench';
 import { Toast } from './components/Toast';
+import { useCloudConsent } from './hooks/useCloudConsent';
 import { useDrishtiRuntime } from './hooks/useDrishtiRuntime';
 import { usePreferences } from './hooks/usePreferences';
 import type { AnswerView, StatusIssue, ToastMessage, ZoneActivity } from './types';
@@ -38,25 +42,10 @@ const CAMERA_ERROR_TEXT: Readonly<Record<string, { title: string; detail: string
 };
 
 const MIC_ERROR_TEXT: Readonly<Record<string, { title: string; detail: string }>> = {
-  'not-allowed': {
-    title: 'Microphone blocked',
-    detail: 'Allow the microphone for this site, or dictate with Wispr Flow / type below.',
-  },
-  'service-not-allowed': {
-    title: 'Speech recognition unavailable',
-    detail: 'This browser blocked speech recognition. Use Wispr Flow or type your question.',
-  },
-  'audio-capture': {
-    title: 'No microphone found',
-    detail: 'Connect a microphone, or dictate with Wispr Flow / type below.',
-  },
-  network: {
-    title: 'Speech service unreachable',
-    detail: 'Browser speech needs internet. Wispr Flow dictation still works.',
-  },
-  'language-not-supported': {
-    title: 'Voice language not supported',
-    detail: 'Pick another voice language in Settings.',
+  'no-dictation-field': {
+    title: 'Wispr Flow not connected',
+    detail:
+      'The Ask field is missing, so Wispr Flow dictation cannot reach Drishti-Vani. Reload the page.',
   },
 };
 
@@ -69,6 +58,8 @@ const MIC_ERROR_TEXT: Readonly<Record<string, { title: string; detail: string }>
  */
 export function App() {
   const { state, videoRef, wisprRef, actions } = useDrishtiRuntime();
+  // DPDP consent for cloud reading: first-run card + Settings → Privacy.
+  const consent = useCloudConsent(actions.speak, state.ui.voiceLanguage);
   const prefs = usePreferences();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [testsOpen, setTestsOpen] = useState(false);
@@ -80,10 +71,16 @@ export function App() {
   const hazardTrackId = hazard.isHazardActive ? (hazard.loomingVector?.trackId ?? null) : null;
   const { fps } = state.hardware;
   const { lastFrameProcessingMs } = state.telemetry;
-  const { tensorCount, visionBackend } = state.ui;
+  const { tensorCount, visionBackend, visionDetector } = state.ui;
   const telemetry = useMemo(
-    () => ({ fps, frameMs: lastFrameProcessingMs, tensors: tensorCount, backend: visionBackend }),
-    [fps, lastFrameProcessingMs, tensorCount, visionBackend],
+    () => ({
+      fps,
+      frameMs: lastFrameProcessingMs,
+      tensors: tensorCount,
+      backend: visionBackend,
+      detector: visionDetector,
+    }),
+    [fps, lastFrameProcessingMs, tensorCount, visionBackend, visionDetector],
   );
 
   const zones = useMemo<ZoneActivity>(() => {
@@ -207,7 +204,6 @@ export function App() {
     inputMethod: state.ui.lastInputMethod,
     speechEngine: state.ui.speechEngine,
     mic: state.ui.mic,
-    handsFree: state.ui.handsFree,
     audioUnlocked: state.ui.audioUnlocked,
     initError: state.ui.initError,
     hazardWarning: emergency ? hazard.dispatchedWarning : null,
@@ -226,6 +222,7 @@ export function App() {
       id="app-root"
       data-state={state.systemState}
       data-vision-backend={state.ui.visionBackend ?? ''}
+      data-vision-detector={state.ui.visionDetector ?? ''}
       className={`dv-ground text-ink min-h-dvh px-4 pt-5 pb-[calc(112px+var(--dv-safe-bottom))] sm:px-5 lg:pt-7 lg:pb-12 ${
         emergency ? 'dv-emergency-frame' : ''
       }`}
@@ -238,15 +235,15 @@ export function App() {
           onToggleCurtain={actions.toggleCurtain}
           onOpenSettings={openSettings}
           speechEngine={state.ui.speechEngine}
-          webSpeechSupported={state.ui.webSpeechSupported}
           microphoneActive={state.hardware.microphoneActive}
-          onSpeechEngineChange={actions.setSpeechEngine}
         />
 
         <HazardBanner
           active={emergency}
           message={hazard.dispatchedWarning}
           hazardClass={hazard.hazardClass}
+          tier={hazard.tier ?? null}
+          kind={hazard.kind ?? null}
         />
 
         {/* Design: camera + mic meter (wide) | status + transcript + test bench (narrow). */}
@@ -284,6 +281,7 @@ export function App() {
 
           <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-4">
             <StatusBanner issues={issues} onDismiss={dismissIssue} />
+            <ConsentCard consent={consent} language={state.ui.voiceLanguage} />
             <AnswerCard view={answer}>
               <DictationField
                 inputRef={wisprRef}
@@ -306,8 +304,6 @@ export function App() {
       <ActionBar
         speechEngine={state.ui.speechEngine}
         mic={state.ui.mic}
-        handsFree={state.ui.handsFree}
-        webSpeechSupported={state.ui.webSpeechSupported}
         speaking={state.systemState === 'STATE_SPEAKING'}
         onAsk={actions.ask}
         curtainEnabled={state.hardware.isCurtainEnabled}
@@ -328,17 +324,20 @@ export function App() {
       <SettingsSheet
         open={settingsOpen}
         onClose={closeSettings}
+        extra={
+          <>
+            <DepthSettings />
+            <PrivacySettings consent={consent} />
+          </>
+        }
         settings={{
           speechEngine: state.ui.speechEngine,
-          webSpeechSupported: state.ui.webSpeechSupported,
           voiceLanguage: state.ui.voiceLanguage,
-          handsFree: state.ui.handsFree,
           theme: prefs.theme,
           contrast: prefs.contrast,
         }}
         onSpeechEngineChange={actions.setSpeechEngine}
         onVoiceLanguageChange={actions.setVoiceLanguage}
-        onHandsFreeChange={actions.setHandsFree}
         onThemeChange={prefs.setTheme}
         onContrastChange={prefs.setContrast}
       />

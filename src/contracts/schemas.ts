@@ -7,7 +7,15 @@
 // Shared primitives
 // ─────────────────────────────────────────────────────────────
 
-export type LanguageTag = 'hi-IN' | 'gu-IN' | 'en-IN';
+/**
+ * The ten v2 languages (spec §2.5). The runtime list, script metadata and phrase fallback
+ * rules live in src/engine/audio/language.ts (`LANGUAGE_TAGS`, `pickPhrase`).
+ */
+export type LanguageTag =
+  'hi-IN' | 'gu-IN' | 'mr-IN' | 'ta-IN' | 'te-IN' | 'bn-IN' | 'kn-IN' | 'ml-IN' | 'pa-IN' | 'en-IN';
+
+/** User setting: follow the language of each utterance, or always use one language. */
+export type LanguagePreference = 'auto' | LanguageTag;
 
 // ─────────────────────────────────────────────────────────────
 // §2 Spatial & Vision Domain
@@ -92,6 +100,13 @@ export interface LoomingVector {
   smoothedExpansionRate: number;
 }
 
+/** v2 hazard tiers (spec §2.2): DANGER pre-empts everything; CAUTION is a soft warning. */
+export type HazardTier = 'DANGER' | 'CAUTION';
+/** What kind of hazard fired. OBSTACLE = static thing the user is walking into. */
+export type HazardKind = 'VEHICLE' | 'ANIMAL' | 'GROUND' | 'OBSTACLE';
+/** Side the hazard is on / comes from, from the user's point of view. */
+export type HazardDirection = 'LEFT' | 'AHEAD' | 'RIGHT';
+
 export interface EmergencyHazardState {
   isHazardActive: boolean;
   hazardClass: string | null;
@@ -102,6 +117,16 @@ export interface EmergencyHazardState {
   isCooldownLocked: boolean;
   /** Spoken emergency text dispatched */
   dispatchedWarning: string | null;
+  /** v2 hazard engine details (optional, additive). */
+  tier?: HazardTier | null;
+  kind?: HazardKind | null;
+  direction?: HazardDirection | null;
+  /** Stereo pan of the earcon, -1 (left) … +1 (right). */
+  pan?: number | null;
+  /** Estimated time to collision in seconds (null when not approaching). */
+  ttcSec?: number | null;
+  /** Monocular distance estimate in metres. */
+  distanceM?: number | null;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -109,10 +134,10 @@ export interface EmergencyHazardState {
 // ─────────────────────────────────────────────────────────────
 
 export type SpeechSourceType =
-  'WISPR_FLOW_DESKTOP' | 'WEB_SPEECH_MOBILE' | 'EVALUATOR_HUD_SIMULATOR';
+  'WISPR_FLOW_DESKTOP' | 'WISPR_FLOW_MOBILE' | 'EVALUATOR_HUD_SIMULATOR';
 
 /** How the words were produced (for UI attribution, e.g. "via Wispr Flow"). */
-export type InputMethod = 'DICTATION' | 'TYPED' | 'SPEECH' | 'SIMULATOR';
+export type InputMethod = 'DICTATION' | 'TYPED' | 'SIMULATOR';
 
 export interface SpeechIngestionEvent {
   /** Unique ingestion transaction ID */
@@ -282,7 +307,7 @@ export interface AudioMutexState {
 
 export interface EmergencyToneConfig {
   oscillatorType: 'sine' | 'square' | 'triangle';
-  /** Dominant frequency in Hz (880 Hz = A5 note) */
+  /** Dominant frequency in Hz (~1 kHz earcon) */
   frequencyHz: number;
   /** Tone duration in milliseconds */
   durationMs: number;
@@ -293,6 +318,12 @@ export interface EmergencyToneConfig {
     rampUpMs: number; // 15 ms
     rampDownMs: number; // 30 ms
   };
+  /** Stereo pan -1 (left) … +1 (right); 0 / absent = centre. */
+  pan?: number;
+  /** Number of pulses (DANGER = 2); each pulse lasts `durationMs`. */
+  pulses?: number;
+  /** Silence between pulses in milliseconds. */
+  pulseGapMs?: number;
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -7,7 +7,10 @@
  *   1. whole-word dictionary for common English loanwords and query words;
  *   2. a compact phonetic transliteration (Hunterian-style, single "a" for ā) with
  *      word-final schwa deletion, so "क्या" → "kya", "कहां" → "kahan", "बोतल" → "botal".
- * Gujarati is handled by mapping its Unicode block onto the parallel Devanagari layout.
+ * Every other Indic script (Gujarati, Bengali, Gurmukhi, Tamil, Telugu, Kannada, Malayalam)
+ * is mapped onto the parallel Devanagari layout first: the Unicode blocks share the ISCII
+ * arrangement, 0x80 apart. The result is a rough phonetic Roman form, good enough for the
+ * intent lexicon and for an English voice reading a native-script reply as a last resort.
  */
 
 const DEVANAGARI_START = 0x0900;
@@ -15,7 +18,29 @@ const GUJARATI_START = 0x0a80;
 const GUJARATI_END = 0x0aff;
 const BLOCK_OFFSET = GUJARATI_START - DEVANAGARI_START;
 
-const INDIC_WORD = /[ऀ-ॿ઀-૿]+/gu;
+/** First and last code point of the Indic blocks handled here (Devanagari … Malayalam). */
+const INDIC_START = 0x0900;
+const INDIC_END = 0x0d7f;
+const BLOCK_SIZE = 0x80;
+
+const INDIC_WORD = /[ऀ-ൿ]+/gu;
+
+/** Letters that have no slot in the shared layout, written as Devanagari equivalents. */
+const SPECIAL_LETTERS: Readonly<Record<string, string>> = {
+  // Malayalam chillu letters: a dead consonant (consonant + virama)
+  ൺ: 'ण्',
+  ൻ: 'न्',
+  ർ: 'र्',
+  ൽ: 'ल्',
+  ൾ: 'ळ्',
+  ൿ: 'क्',
+  ൎ: 'र्',
+  // Bengali khanda ta
+  ৎ: 'त्',
+  // Gurmukhi tippi (nasal) and addak (gemination, dropped)
+  'ੰ': 'ं',
+  'ੱ': '',
+};
 
 /** Loanwords and query words as Chrome usually spells them (after Gujarati → Devanagari). */
 const WORD_MAP: Readonly<Record<string, string>> = {
@@ -65,6 +90,27 @@ const WORD_MAP: Readonly<Record<string, string>> = {
   // Gujarati words whose generic transliteration is ambiguous
   શું: 'shu',
   શુ: 'shu',
+  // Common English loanwords as the other recognisers spell them
+  போன்: 'phone',
+  ஃபோன்: 'phone',
+  பாட்டில்: 'bottle',
+  கேமரா: 'camera',
+  ఫోన్: 'phone',
+  బాటిల్: 'bottle',
+  కెమెరా: 'camera',
+  ফোন: 'phone',
+  বোতল: 'bottle',
+  ক্যামেরা: 'camera',
+  ಫೋನ್: 'phone',
+  ಬಾಟಲ್: 'bottle',
+  ಕ್ಯಾಮೆರಾ: 'camera',
+  ഫോൺ: 'phone',
+  ബോട്ടിൽ: 'bottle',
+  ക്യാമറ: 'camera',
+  ਫ਼ੋਨ: 'phone',
+  ਫੋਨ: 'phone',
+  ਬੋਤਲ: 'bottle',
+  ਕੈਮਰਾ: 'camera',
 };
 
 // Independent vowels
@@ -82,6 +128,8 @@ const VOWELS: Readonly<Record<string, string>> = {
   औ: 'au',
   ऑ: 'o',
   ऍ: 'e',
+  ऎ: 'e', // short e/o: Tamil, Telugu, Kannada, Malayalam
+  ऒ: 'o',
 };
 
 // Dependent vowel signs (matras)
@@ -98,6 +146,8 @@ const MATRAS: Readonly<Record<string, string>> = {
   'ौ': 'au',
   'ॉ': 'o',
   'ॅ': 'e',
+  'ॆ': 'e',
+  'ॊ': 'o',
 };
 
 const CONSONANTS: Readonly<Record<string, string>> = {
@@ -135,6 +185,9 @@ const CONSONANTS: Readonly<Record<string, string>> = {
   ष: 'sh',
   स: 's',
   ह: 'h',
+  ऩ: 'n', // Tamil ன
+  ऱ: 'r', // Tamil ற, Malayalam റ
+  ऴ: 'zh', // Tamil ழ, Malayalam ഴ
 };
 
 // Nukta forms (precomposed or base + U+093C)
@@ -174,6 +227,28 @@ export function gujaratiToDevanagari(text: string): string {
     const cp = ch.codePointAt(0) ?? 0;
     out +=
       cp >= GUJARATI_START && cp <= GUJARATI_END ? String.fromCodePoint(cp - BLOCK_OFFSET) : ch;
+  }
+  return out;
+}
+
+/**
+ * Maps any supported Indic script onto Devanagari code points (Devanagari passes through).
+ * Unmappable signs are dropped later by the transliterator.
+ */
+export function indicToDevanagari(text: string): string {
+  let out = '';
+  for (const ch of text) {
+    const special = SPECIAL_LETTERS[ch];
+    if (special !== undefined) {
+      out += special;
+      continue;
+    }
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp > DEVANAGARI_START + BLOCK_SIZE - 1 && cp >= INDIC_START && cp <= INDIC_END) {
+      out += String.fromCodePoint(DEVANAGARI_START + ((cp - INDIC_START) % BLOCK_SIZE));
+    } else {
+      out += ch;
+    }
   }
   return out;
 }
@@ -229,19 +304,19 @@ function transliterateWord(word: string): string {
   return out;
 }
 
-/** True if the text contains Devanagari or Gujarati letters. */
+/** True if the text contains letters of any supported Indic script. */
 export function hasIndicScript(text: string): boolean {
-  return /[ऀ-ॿ઀-૿]/u.test(text);
+  return /[ऀ-ൿ]/u.test(text);
 }
 
 /**
- * Converts every Devanagari / Gujarati word in `text` to Roman; Latin text is untouched.
+ * Converts every Indic-script word in `text` to Roman; Latin text is untouched.
  * The output is lowercase-friendly ASCII suitable for the Roman intent lexicon.
  */
 export function romanizeIndic(text: string): string {
   if (!hasIndicScript(text)) return text;
   return text.replace(INDIC_WORD, (word) => {
-    const deva = gujaratiToDevanagari(word);
+    const deva = indicToDevanagari(word);
     const mapped = WORD_MAP[word] ?? WORD_MAP[deva];
     return mapped ?? transliterateWord(deva);
   });

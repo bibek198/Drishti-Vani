@@ -80,13 +80,59 @@ describe('SpatialRingBuffer', () => {
     expect(second[1]?.trackId).toBe(first[0]?.trackId);
   });
 
-  it('starts a new track when the jump exceeds 0.15 or the label differs', () => {
+  it('starts a new track when the jump exceeds the gate', () => {
     const buf = new SpatialRingBuffer();
     const [a] = buf.ingestFrame([det('bottle', 0.2)], W, H, 0);
     const [b] = buf.ingestFrame([det('bottle', 0.6)], W, H, 250);
-    const [c] = buf.ingestFrame([det('cup', 0.6)], W, H, 500);
     expect(b?.trackId).not.toBe(a?.trackId);
-    expect(c?.trackId).not.toBe(b?.trackId);
+  });
+
+  it('is class-agnostic: car ↔ truck flicker keeps one track with the majority label', () => {
+    const buf = new SpatialRingBuffer();
+    const labels = ['car', 'truck', 'car', 'bus', 'car', 'truck', 'car'];
+    const ids = labels.map((label, i) => {
+      const [r] = buf.ingestFrame([det(label, 0.5, 0.5, 0.3, 0.3)], W, H, i * 250);
+      expect(r?.label).toBe('car');
+      return r?.trackId;
+    });
+    expect(new Set(ids).size).toBe(1);
+    expect(buf.findByLabel('car')?.record.trackId).toBe(ids[0]);
+  });
+
+  it('switches label only when the vote changes', () => {
+    const buf = new SpatialRingBuffer();
+    buf.ingestFrame([det('car', 0.5, 0.5, 0.3, 0.3)], W, H, 0);
+    let last;
+    for (let i = 1; i <= 3; i++) {
+      [last] = buf.ingestFrame([det('truck', 0.5, 0.5, 0.3, 0.3)], W, H, i * 250);
+    }
+    expect(last?.label).toBe('truck');
+  });
+
+  it('prefers the same-class track when two objects overlap', () => {
+    const buf = new SpatialRingBuffer();
+    const first = buf.ingestFrame([det('bottle', 0.45), det('cup', 0.55)], W, H, 0);
+    const second = buf.ingestFrame([det('cup', 0.55), det('bottle', 0.45)], W, H, 250);
+    expect(second[0]?.trackId).toBe(first[1]?.trackId);
+    expect(second[1]?.trackId).toBe(first[0]?.trackId);
+  });
+
+  it('follows a fast lateral mover with constant-velocity prediction', () => {
+    const buf = new SpatialRingBuffer();
+    // 0.13 per frame, accelerating to 0.2: beyond the raw 0.15 gate, inside the predicted one.
+    const xs = [0.1, 0.23, 0.38, 0.56, 0.76];
+    const ids = xs.map(
+      (x, i) => buf.ingestFrame([det('motorcycle', x)], W, H, i * 250)[0]?.trackId,
+    );
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  it('stores box geometry with each history sample', () => {
+    const buf = new SpatialRingBuffer();
+    const [a] = buf.ingestFrame([det('car', 0.3, 0.5, 0.2, 0.2)], W, H, 0);
+    const sample = buf.getAreaHistory(a?.trackId ?? '')[0];
+    expect(sample?.xCenter).toBeCloseTo(0.3);
+    expect(sample?.height).toBeCloseTo(0.2);
   });
 
   it('carries sector hysteresis across frames for the same track', () => {
@@ -97,9 +143,9 @@ describe('SpatialRingBuffer', () => {
     expect(r?.spatial.sector).toBe('LEFT');
   });
 
-  it('drops detections below the 0.60 confidence floor', () => {
+  it('drops detections below the 0.35 confidence floor', () => {
     const buf = new SpatialRingBuffer();
-    expect(buf.ingestFrame([det('cup', 0.5, 0.5, 0.1, 0.1, 0.4)], W, H, 0)).toHaveLength(0);
+    expect(buf.ingestFrame([det('cup', 0.5, 0.5, 0.1, 0.1, 0.3)], W, H, 0)).toHaveLength(0);
   });
 
   it('moves tracks from active to decay horizon and evicts after 8 s', () => {

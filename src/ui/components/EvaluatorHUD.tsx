@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DetectedObjectRecord } from '../../contracts';
 import { computeHudState } from '../hud/hudModel';
-import { renderHud, type HudTelemetry } from '../hud/renderHud';
+import { detectorTag, renderHud, type HudTelemetry } from '../hud/renderHud';
 
 interface EvaluatorHUDProps {
   active: readonly DetectedObjectRecord[];
@@ -14,7 +14,8 @@ interface EvaluatorHUDProps {
 
 /**
  * Transparent canvas overlay aligned 1:1 with the video frame (normalized coordinates).
- * `telemetry` only feeds `data-tensor-count`; FPS / MS are DOM pills in CameraViewport.
+ * `telemetry` feeds `data-tensor-count`, `data-detector` and the detector chip; FPS / MS are
+ * DOM pills in CameraViewport.
  */
 export function EvaluatorHUD(props: EvaluatorHUDProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -40,6 +41,7 @@ export function EvaluatorHUD(props: EvaluatorHUDProps) {
 
   const { active, decay, isCurtainActive, isEmergencyAlertActive, hazardTrackId, telemetry } =
     props;
+  const detectorChip = detectorTag(telemetry.detector);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -60,8 +62,8 @@ export function EvaluatorHUD(props: EvaluatorHUDProps) {
     // shrinks below 1×, so HUD labels stay ≥ 14 CSS px even on a 360 px phone.
     const cssWidth = size.width / size.dpr;
     const sizeFactor = Math.min(1.25, Math.max(1, cssWidth / 720));
-    renderHud(ctx, hud, decay, Date.now(), size.dpr * sizeFactor);
-  }, [size, active, decay, isCurtainActive, isEmergencyAlertActive, hazardTrackId]);
+    renderHud(ctx, hud, decay, Date.now(), size.dpr * sizeFactor, detectorChip);
+  }, [size, active, decay, isCurtainActive, isEmergencyAlertActive, hazardTrackId, detectorChip]);
 
   return (
     <canvas
@@ -72,6 +74,7 @@ export function EvaluatorHUD(props: EvaluatorHUDProps) {
         isCurtainActive ? '' : active.map((r) => `${r.label}:${r.spatial.sector}`).join(',')
       }
       data-tensor-count={telemetry.tensors ?? ''}
+      data-detector={telemetry.detector ?? ''}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 size-full"
     />

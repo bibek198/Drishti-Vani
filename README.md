@@ -7,10 +7,12 @@ speaks **only** when asked a question (≤ 20 words, in the language of the ques
 vehicle is closing in fast (880 Hz tone + ≤ 6-word alert). It returns to silence 85 ms after
 every reply.
 
-- **Voice in:** Wispr Flow desktop dictation, the browser Web Speech API (`hi-IN`), or the
-  evaluator test bench. All three go through one acoustic gate.
-- **Languages:** Hindi, Gujarati and English, in Romanized, Devanagari or Gujarati script,
-  including code-mixed speech.
+- **Voice in:** Wispr Flow only (desktop hotkey or the mobile bubble), plus the evaluator test
+  bench. There is no other speech recognition. Both go through one acoustic gate.
+- **Voice out:** device voices, or natural Sarvam voices through the proxy (`SARVAM_API_KEY`)
+  for languages the device cannot speak. Hazard alerts never wait on the network.
+- **Languages:** Hindi, Gujarati, Marathi, Tamil, Telugu, Bengali, Kannada, Malayalam, Punjabi
+  and English, in Romanized or native script, including code-mixed speech.
 - **Vision:** COCO-SSD (lite MobileNet v2) on WebGL at ≤ 4 FPS, entirely on-device.
 - **Cloud (optional):** Gemini Flash for reading currency notes and medicine strips.
 
@@ -22,7 +24,8 @@ docker compose up --build
 
 Open **http://localhost:3000**. No `.env` file or API key is needed. Camera and microphone
 work because `localhost` is a secure context; allow both when Chrome asks, then tap once to
-enable voice. Features that need the optional Gemini key show **"key not set"**.
+enable voice. Without a Gemini key, cloud questions (currency, medicine) answer with a short
+spoken "cloud unavailable". To enable them, see [Cloud inspection proxy](#cloud-inspection-proxy).
 
 Live build: **https://bibek198.github.io/Drishti-Vani/** (HTTPS, works directly on phones).
 Real-device testing and demo guide: [docs/DEMO.md](docs/DEMO.md).
@@ -31,37 +34,70 @@ Real-device testing and demo guide: [docs/DEMO.md](docs/DEMO.md).
 
 ```bash
 npm install
-cp .env.example .env.local   # optional: add VITE_GEMINI_API_KEY
 npm run dev                  # http://localhost:5173
+npm run dev:server           # optional, second terminal: cloud proxy on :8787
 ```
 
 Camera and microphone require a secure context: `localhost` or HTTPS. Browsers block audio
 until the first tap or keypress; Wispr Flow typing counts as a keypress.
 
-| Variable              | Purpose                                                                                                                    |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_GEMINI_API_KEY` | Enables the cloud inspection path (currency, medicine, "what is this")                                                     |
-| `VITE_GEMINI_MODEL`   | Model override; defaults to `gemini-1.5-flash` per the spec. Set this to a current Flash model if that version is retired. |
+Without the proxy or a key, spatial queries and emergency alerts still work fully on-device.
+Cloud queries reply with a short spoken "cloud unavailable" message.
 
-For Docker, put the same variables in a `.env` file (or export them) before
-`docker compose up --build`; they are passed as build arguments.
+## Cloud inspection proxy
 
-Without a key, spatial queries and emergency alerts still work fully on-device. Cloud queries
-reply with a short spoken "cloud unavailable" message.
+Cloud questions ("Yeh note kitne ka hai?", "Dawa padho") go to a small Node service in
+[`server/`](server/), never straight to Google. The Gemini key lives only on that server; the
+browser bundle contains no key and no Google endpoint.
+
+```
+browser ──POST /api/inspect──▶ server/ (key, model, prompt, rate limit) ──▶ Gemini
+```
+
+**Run it locally**
+
+```bash
+echo "GEMINI_API_KEY=your-key" > .env   # server-side only; never VITE_*
+npm run dev:server                        # http://localhost:8787 (needs Node 24)
+npm run dev                               # Vite proxies /api to :8787
+curl http://localhost:8787/api/health     # {"status":"ok","configured":true,...}
+```
+
+**Docker:** `docker compose up --build` starts the app and a `server` container. Put
+`GEMINI_API_KEY` in `.env` next to `docker-compose.yml`; only `server` receives it, and nginx
+forwards `/api` to it.
+
+| Server variable         | Default                                          | Purpose                                                       |
+| ----------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
+| `GEMINI_API_KEY`        | (none)                                           | Gemini key. Without it `/api/inspect` answers 503             |
+| `GEMINI_MODEL`          | current stable Flash, see `server/src/config.ts` | Model id; change it when Google retires a version             |
+| `ALLOWED_ORIGINS`       | `http://localhost:5173,http://localhost:3000`    | CORS origins, needed only when app and proxy are cross-origin |
+| `RATE_LIMIT_PER_MINUTE` | `20`                                             | Requests per device (the `X-Device-Id` header) per minute     |
+| `UPSTREAM_TIMEOUT_MS`   | `5000`                                           | Gemini timeout                                                |
+| `PORT`                  | `8787`                                           | Listen port                                                   |
+| `TRUST_PROXY`           | off                                              | Use `X-Forwarded-For` for the per-IP limit (behind nginx)     |
+
+| Client variable     | Purpose                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `VITE_API_BASE_URL` | Proxy origin. Empty (default) = same origin. `off` = cloud path disabled (static hosting). |
+
+The proxy builds the VLM prompt from the v2 spec, filled with the tracked objects, the place
+from memory and the last 3 turns that the client sends. It accepts JPEG frames up to 2 MB and
+needs no npm dependencies; Node 24 runs its TypeScript directly. Tests: `npx vitest run server`.
 
 ## Using it
 
-**Three ways to ask** (all answered the same way, in the language you used):
+**Asking** (Wispr Flow is required; it is the only voice input):
 
-1. **Wispr Flow (desktop):** click the **Ask Drishti-Vani** field, hold your Wispr Flow hotkey
-   and speak. Wispr Flow types your words into the field and the app answers; the answer is
-   labelled **via Wispr Flow**.
-2. **Ask button / microphone:** tap **Ask** (phone bottom bar) and speak once. Or turn on
-   **Hands-free listening** in Settings to listen continuously (Web Speech mode).
-3. **Type** into the Ask field and press Enter.
+1. Press **Ask** (phone bottom bar), **Alt+A**, or an earbud button. You hear a short blip and
+   "Wispr Flow hotkey dabakar boliye" (desktop) or "Wispr Flow bubble se boliye" (phone).
+2. **Desktop:** hold your Wispr Flow hotkey and speak. **Phone:** speak through the Wispr Flow
+   bubble. Wispr Flow types into the Ask field and the app answers (labelled **via Wispr Flow**).
+   In the Android app the volume triple-press does all of this, including tapping the bubble.
+3. A sighted helper can also type into the Ask field and press Enter.
 
-Pick the recogniser language in **Settings → Voice language** (Hindi, Gujarati, or English +
-Hinglish). Transcripts in Devanagari or Gujarati script are understood too.
+Choose **Desktop / Phone** and the **reply language** (ten languages) in Settings. Answers
+follow the language you speak.
 
 | Ask                                                     | Intent          | Answered by      |
 | ------------------------------------------------------- | --------------- | ---------------- |
@@ -135,11 +171,10 @@ One-time setup: **Settings → Pages → Build and deployment → Source: GitHub
 - The build is served from `/<repo>/`. CI passes that path to Vite through `DRISHTI_BASE_PATH`,
   and the acceptance job tests the bundle under the same subpath.
 - Pages is HTTPS, which camera and microphone require, so the URL works directly on phones.
-- Optional cloud path: add a repository **secret** `VITE_GEMINI_API_KEY` and, if needed, a
-  repository **variable** `VITE_GEMINI_MODEL`. ⚠️ `VITE_*` values are embedded in the public
-  JavaScript bundle, so anyone can read the key from the deployed site. Use a key restricted to
-  `https://bibek198.github.io/*` in Google Cloud, or leave it unset (the app still answers spatial
-  queries and raises emergency alerts on-device).
+- Pages is static, so the cloud path is off by default there (`VITE_API_BASE_URL=off`). To
+  enable it, deploy `server/` somewhere (any Node 24 host or container), add its origin to the
+  server's `ALLOWED_ORIGINS`, and set the repository **variable** `VITE_API_BASE_URL` to the
+  proxy origin. The app still answers spatial queries and raises emergency alerts on-device.
 
 ### Any static host
 
@@ -165,9 +200,10 @@ src/
     audio/                 Acoustic mutex, tone, ingestion bridge, gate, intent router, NLG
     vision/                Camera, COCO-SSD sentinel, spatial ring buffer, looming maths
     safety/                Emergency call-out system
-    cloud/                 Gemini client and frame capture
+    cloud/                 Inspection proxy client and frame capture
     queryEngine.ts         Query → intent → edge / cloud / command → speech
     runtime.ts             Composition root wiring every subsystem
   ui/                      Accessible UI, state machine reducer, evaluator HUD, test bench
+server/                    Cloud inspection proxy (Gemini key, prompt, rate limit)
 e2e/acceptance.mjs         Acceptance suite
 ```

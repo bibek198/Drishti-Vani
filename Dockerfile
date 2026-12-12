@@ -9,17 +9,13 @@ RUN npm ci --no-audit --no-fund
 
 COPY . .
 
-# Optional cloud inspection. Empty by default: the app starts and runs without any key,
-# and cloud features show "key not set". Values passed here are embedded in public JS.
-ARG VITE_GEMINI_API_KEY=""
-ARG VITE_GEMINI_MODEL=""
-ENV VITE_GEMINI_API_KEY=$VITE_GEMINI_API_KEY \
-    VITE_GEMINI_MODEL=$VITE_GEMINI_MODEL \
-    DRISHTI_BASE_PATH=/
+# No secrets at build time: the Gemini key lives only in the proxy service (server/).
+# The bundle calls /api on its own origin, which nginx forwards to the proxy.
+ENV DRISHTI_BASE_PATH=/
 
 RUN npm run build
 
-# ── Serve: static files on port 3000 ──────────────────────────────────────────
+# ── Serve: static files on port 3000; /api is forwarded to the proxy (server/) ──
 FROM nginx:1.27-alpine AS serve
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html

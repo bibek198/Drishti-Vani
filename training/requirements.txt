@@ -1,0 +1,19 @@
+# Drishti-Vani detector pipeline. Python 3.10+.
+# Install torch first for your CUDA version (https://pytorch.org/get-started/locally/), then:
+#   pip install -r requirements.txt
+ultralytics>=8.3.0        # YOLO11 needs >= 8.3.0; older versions only work with --arch yolov8n
+albumentations>=1.4.24    # motion blur / low light / rain augmentation (train.py)
+PyYAML>=6.0
+numpy>=1.24
+Pillow>=10.0              # reads image size when an IDD XML has no <size>
+
+# Export (export.py). Ultralytics auto-installs these on first export if missing; pinning them
+# here keeps runs reproducible.
+tensorflow>=2.16,<2.20    # SavedModel -> TFLite int8
+tensorflowjs>=4.22        # SavedModel -> TF.js graph model (match @tensorflow/tfjs in package.json)
+onnx>=1.16
+onnx2tf>=1.26
+ai-edge-litert>=1.2       # host-side latency smoke test in eval.py
+
+# Tests (no GPU, torch or ultralytics needed)
+pytest>=8.0
