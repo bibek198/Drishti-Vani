@@ -38,3 +38,4 @@ android/app/*.iml
 
 # training virtualenv
 training/.venv/
+training/.venv-export/

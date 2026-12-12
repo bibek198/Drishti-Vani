@@ -111,6 +111,58 @@ def write_web_metadata(web_dir: Path, names: Sequence[str], imgsz: int, arch: st
     }, indent=2), encoding="utf-8")
 
 
+ONNX2TF_SAMPLE = "calibration_image_sample_data_20x128x128x3_float32.npy"
+
+
+def write_onnx2tf_sample(work: Path, pool: Sequence[str], seed: int = 0) -> None:
+    """onnx2tf validates its conversion on a sample batch it downloads from GitHub; that
+    download is fragile, and it uses a local copy in the working directory when present.
+    Build one from real training images (20 x 128 x 128 x 3 float32 in [0, 1])."""
+    import numpy as np
+    from PIL import Image
+
+    paths = list(pool)
+    random.Random(seed).shuffle(paths)
+    batch = [np.asarray(Image.open(p).convert("RGB").resize((128, 128)), dtype=np.float32)
+             / 255.0 for p in paths[:20]]
+    np.save(work / ONNX2TF_SAMPLE, np.stack(batch))
+
+
+def export_tfjs_via_onnx(model: Any, out: Path, imgsz: int, web_quant: str,
+                         sample_pool: Sequence[str]) -> Path:
+    """TF.js export that avoids ultralytics' LiteRT step (Linux x86 / macOS only since 8.4):
+    ONNX -> onnx2tf SavedModel (NHWC input, raw [1, 4 + nc, N] head) -> tensorflowjs_converter.
+    Returns the TF.js model directory."""
+    import subprocess
+
+    scripts = Path(sys.executable).parent
+    work = out / "tfjs_build"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    onnx_path = Path(model.export(format="onnx", imgsz=imgsz, nms=False, simplify=True,
+                                  opset=17))
+    write_onnx2tf_sample(work, sample_pool)
+    # check=False: onnx2tf may exit non-zero when an optional external tool is missing after
+    # the SavedModel is already written; the existence check below is the real gate.
+    # -dgc: TF.js has no grouped conv2d (YOLO11's depthwise/attention convs), so split them.
+    subprocess.run([str(scripts / "onnx2tf"), "-i", str(onnx_path.resolve()),
+                    "-o", "saved_model", "-osd", "-dgc"], cwd=work, check=False)
+    if not (work / "saved_model" / "saved_model.pb").exists():
+        raise RuntimeError("onnx2tf did not produce a SavedModel; see its output above")
+    cmd = [str(scripts / "tensorflowjs_converter"), "--input_format=tf_saved_model",
+           "--output_format=tfjs_graph_model", "--signature_name=serving_default",
+           "--saved_model_tags=serve"]
+    if web_quant == "float16":
+        cmd.append("--quantize_float16=*")
+    elif web_quant == "uint8":
+        cmd.append("--quantize_uint8=*")
+    subprocess.run(cmd + ["saved_model", "web_model"], cwd=work, check=False)
+    if not (work / "web_model" / "model.json").exists():
+        raise RuntimeError("tensorflowjs_converter did not produce model.json")
+    return work / "web_model"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--weights", required=True, type=Path)
@@ -123,6 +175,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--web-quant", choices=["none", "float16", "uint8"], default="float16",
                     help="TF.js weight quantisation (float16 halves the download)")
     ap.add_argument("--web-out", type=Path, help="also copy the web model here")
+    ap.add_argument("--tfjs-route", choices=["auto", "ultralytics", "onnx"], default="auto",
+                    help="onnx = ONNX -> onnx2tf -> tensorflowjs_converter; auto picks it off "
+                         "Linux/macOS, where ultralytics' TF.js export refuses to run")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args(argv)
 
@@ -153,18 +208,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[export] LiteRT int8 -> {args.out / 'drishti_yolo_int8.tflite'}")
 
     if "tfjs" in args.formats:
-        kw: dict[str, Any] = {"format": "tfjs", "imgsz": args.imgsz, "nms": False}
-        if args.web_quant == "float16":
-            kw["half"] = True
-        elif args.web_quant == "uint8":
-            kw.update(int8=True, data=str(args.data))
-        src = Path(model.export(**kw))
+        if args.tfjs_route == "auto":
+            args.tfjs_route = "ultralytics" if sys.platform in ("linux", "darwin") else "onnx"
+        if args.tfjs_route == "onnx":
+            src = export_tfjs_via_onnx(model, args.out, args.imgsz, args.web_quant,
+                                       [p for p, _ in calibration_pool(args.data)])
+        else:
+            kw: dict[str, Any] = {"format": "tfjs", "imgsz": args.imgsz, "nms": False}
+            if args.web_quant == "float16":
+                kw["half"] = True
+            elif args.web_quant == "uint8":
+                kw.update(int8=True, data=str(args.data))
+            src = Path(model.export(**kw))
         web_dir = args.out / "web_model"
         if web_dir.exists():
             shutil.rmtree(web_dir)
         shutil.copytree(src, web_dir)
         write_web_metadata(web_dir, names, args.imgsz, args.weights.stem)
-        report["tfjs"] = {"source": str(src), "quant": args.web_quant}
+        report["tfjs"] = {"source": str(src), "quant": args.web_quant, "route": args.tfjs_route}
         print(f"[export] TF.js -> {web_dir / 'model.json'}")
         if args.web_out:
             if args.web_out.exists():

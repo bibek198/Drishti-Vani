@@ -219,8 +219,13 @@ def iter_prediction_pairs(model: Any, image_paths: Sequence[Path], imgsz: int, c
     """Yields (gts, preds) per image in normalised xyxy, labels read from the YOLO tree."""
     from common import read_yolo_labels
 
-    for res in model.predict([str(p) for p in image_paths], imgsz=imgsz, conf=conf,
-                             stream=True, verbose=False):
+    # Ultralytics decodes a whole list source into memory up front, even with stream=True,
+    # so feed it in chunks (7k full-HD IDD frames exhaust RAM otherwise).
+    chunk = 64
+    results = (res for i in range(0, len(image_paths), chunk)
+               for res in model.predict([str(p) for p in image_paths[i:i + chunk]],
+                                        imgsz=imgsz, conf=conf, stream=True, verbose=False))
+    for res in results:
         img = Path(res.path)
         parts = list(img.parts)
         idx = len(parts) - 1 - parts[::-1].index("images")
