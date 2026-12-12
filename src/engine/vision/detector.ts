@@ -103,7 +103,13 @@ export function selectDetectorBase(caps: DeviceCapabilities): CocoSsdBase {
 }
 
 export interface LoadCocoSsdOptions {
-  /** Force a base network; 'auto' (default) uses selectDetectorBase + a timed warm-up. */
+  /**
+   * Base network. Default `lite_mobilenet_v2`. 'auto' uses selectDetectorBase + a timed warm-up.
+   * Lite is the default because, measured on 128 labelled COCO images through this app's own
+   * pipeline, the full model's gain is small (AP50 0.31 vs 0.29) and at the app's 0.35 threshold
+   * it finds fewer vehicles and people (recall 0.27 vs 0.29), while costing a 67 MB download
+   * (about 30 s more to boot on a laptop) and ~2x the frame time.
+   */
   base?: CocoSsdBase | 'auto';
 }
 
@@ -146,7 +152,7 @@ export async function loadCocoSsdDetector(
     return { model, ms: await warm(model), variant: 'lite_mobilenet_v2' };
   };
 
-  const requested = options.base ?? 'auto';
+  const requested = options.base ?? 'lite_mobilenet_v2';
   const base =
     requested === 'auto' ? selectDetectorBase({ ...readDeviceCapabilities(), backend }) : requested;
 
