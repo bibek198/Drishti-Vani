@@ -100,16 +100,31 @@ export function leastSquares(points: ReadonlyArray<{ tau: number; v: number }>):
  * The samples a fit may use: newest first backwards, at most TTC_MAX_SAMPLES, no older than
  * TTC_MAX_WINDOW_MS, and stopping at an occlusion gap longer than TTC_MAX_GAP_MS.
  */
+/** Median gap between consecutive samples of a track (0 with fewer than two). */
+function medianGapMs(samples: readonly Pick<TrackSample, 't'>[]): number {
+  const gaps: number[] = [];
+  for (let i = Math.max(1, samples.length - 8); i < samples.length; i++) {
+    const a = samples[i - 1];
+    const b = samples[i];
+    if (a && b) gaps.push(b.t - a.t);
+  }
+  gaps.sort((x, y) => x - y);
+  return gaps[Math.floor(gaps.length / 2)] ?? 0;
+}
+
 export function fitWindow(samples: readonly TrackSample[]): TrackSample[] {
   const out: TrackSample[] = [];
   const newest = samples.at(-1);
   if (!newest) return out;
+  // A gap means occlusion only if it is long for this track's frame rate: at ~1 FPS
+  // (software WebGL, CPU fallback) every gap is ~1 s and must not restart the fit.
+  const maxGapMs = Math.max(CFG.TTC_MAX_GAP_MS, 2 * medianGapMs(samples));
   for (let i = samples.length - 1; i >= 0 && out.length < CFG.TTC_MAX_SAMPLES; i--) {
     const s = samples[i];
     if (!s) break;
     if (newest.t - s.t > CFG.TTC_MAX_WINDOW_MS) break;
     const later = out[0];
-    if (later && later.t - s.t > CFG.TTC_MAX_GAP_MS) break;
+    if (later && later.t - s.t > maxGapMs) break;
     out.unshift(s);
   }
   return out;

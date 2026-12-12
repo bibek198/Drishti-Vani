@@ -13,6 +13,7 @@ import {
   corridorHalfWidth,
   estimateDistanceM,
   estimateTtc,
+  fitWindow,
   HazardEngine,
   isLowFrameRate,
   hazardClassGroup,
@@ -88,6 +89,13 @@ describe('hazard kinematics', () => {
     expect(estimateTtc(at(250)).ttcSec).toBe(Infinity);
     expect(isLowFrameRate(at(400))).toBe(true);
     expect(estimateTtc(at(400)).ttcSec).toBeCloseTo(2.2, 5);
+  });
+
+  it('keeps ~1 s frame gaps in the fit at ~1 FPS, but still restarts after a real occlusion', () => {
+    const slow = [0, 1100, 2150, 3250].map((t) => sample(t, 0.1));
+    expect(fitWindow(slow)).toHaveLength(3); // 2.5 s window, no restart on 1.1 s gaps
+    const occluded = [0, 250, 500, 750, 2000, 2250].map((t) => sample(t, 0.1));
+    expect(fitWindow(occluded)).toHaveLength(2); // 1.25 s gap at 4 FPS = occlusion
   });
 
   it('classifies COCO and future Indian hazard classes from config', () => {
