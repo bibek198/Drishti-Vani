@@ -57,7 +57,8 @@ export function ActionBar({
 
         <button
           type="button"
-          aria-label="Ask: get Wispr Flow ready to listen"
+          // The accessible name starts with the visible text (WCAG 2.5.3, label in name).
+          aria-label={`${askLabel.toLowerCase()}: ask, Wispr Flow gets ready to listen`}
           // Keep focus in the Wispr dictation field: a focused button would swallow the text.
           onMouseDown={(event) => {
             event.preventDefault();

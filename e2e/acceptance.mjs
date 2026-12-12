@@ -572,7 +572,7 @@ try {
       firedTrials.every((t) => t.state === 'STATE_EMERGENCY' && words(t.text) <= 6),
     carFixture === null
       ? 'skipped: car fixture unavailable'
-      : `${firedTrials.length}/10 approaches detected; approach start → 880 Hz tone max ${approachMax.toFixed(0)} ms ` +
+      : `${firedTrials.length}/10 approaches detected; approach start → alert tone max ${approachMax.toFixed(0)} ms ` +
           `(includes detection frames at ≤4 FPS); alert "${firedTrials[0]?.text ?? '—'}"`,
   );
 
