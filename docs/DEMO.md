@@ -20,12 +20,13 @@ world, not just in a browser tab.
 | **₹100 / ₹500 note, medicine strip**         | Cloud reading demo                                            | Needs the Gemini key (below).                                                                                                                    |
 | **Safe "vehicle"**                           | Emergency alert demo                                          | See section 4. Never real traffic.                                                                                                               |
 | **Second phone or camera**                   | Film the scene                                                | Combine with the phone's screen recording later.                                                                                                 |
-| **Gemini key** (optional)                    | Currency / medicine reading                                   | Google AI Studio. Restrict it to `https://bibek198.github.io/*` and `http://localhost:3000/*`. Set `VITE_GEMINI_MODEL` to a current Flash model. |
+| **Gemini key** (optional)                    | Currency / medicine reading                                   | Google AI Studio. Goes in `.env` as `GEMINI_API_KEY` for the proxy (Docker or `npm run dev:server`), never in the browser.                       |
 
-Turning the cloud on for the live site: repo **Settings → Secrets and variables → Actions**.
-Add secret `VITE_GEMINI_API_KEY`, add variable `VITE_GEMINI_MODEL`, then push or re-run CI.
-The key is readable in the public site, which is why the domain restriction matters. Without a
-key the cloud buttons say **"key not set"**; that is fine to show.
+The key lives only on the proxy server. For the cloud demo, run `docker compose up --build`
+with `GEMINI_API_KEY` in `.env` and open `http://localhost:3000`. The GitHub Pages site has the
+cloud off; to turn it on, host `server/` somewhere, add the Pages origin to `ALLOWED_ORIGINS`,
+and set the repo variable `VITE_API_BASE_URL`. Without a key the app says **"cloud
+unavailable"**; that is fine to show.
 
 ## 2. First-run setup on the phone
 
@@ -89,16 +90,16 @@ Never test with real traffic or with a blindfolded person near vehicles.
 
 ### Suggested storyboard (about 2.5 minutes)
 
-| Time      | Scene                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0:00–0:15 | **Problem:** assistive apps narrate constantly; blind users need quiet and safety.                                                         |
-| 0:15–0:35 | **Silent walk:** corridor, phone on lanyard, nothing spoken for 15 s.                                                                      |
-| 0:35–1:05 | **Path check:** _"Samne rasta saaf hai?"_ → blocked + detour. Show the transcript latency.                                                 |
-| 1:05–1:35 | **Memory + languages:** bottle recall after turning away; a Gujarati question.                                                             |
-| 1:35–2:00 | **Emergency:** car video or bicycle → beep, alert, red screen.                                                                             |
-| 2:00–2:15 | **Privacy:** _"Parda lagao"_ → screen black, voice confirms.                                                                               |
-| 2:15–2:35 | **Desktop + Wispr Flow:** code-mixed dictation; the evaluator HUD and test bench.                                                          |
-| 2:35–2:50 | **Numbers:** 85 ms mic re-arm, 0 echo self-triggers in 20 cycles, no memory growth over 5 minutes, WCAG AAA contrast (from `npm run e2e`). |
+| Time      | Scene                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0:00–0:15 | **Problem:** assistive apps narrate constantly; blind users need quiet and safety.                                                          |
+| 0:15–0:35 | **Silent walk:** corridor, phone on lanyard, nothing spoken for 15 s.                                                                       |
+| 0:35–1:05 | **Path check:** _"Samne rasta saaf hai?"_ → blocked + detour. Show the transcript latency.                                                  |
+| 1:05–1:35 | **Memory + languages:** bottle recall after turning away; a Gujarati question.                                                              |
+| 1:35–2:00 | **Emergency:** car video or bicycle → beep, alert, red screen.                                                                              |
+| 2:00–2:15 | **Privacy:** _"Parda lagao"_ → screen black, voice confirms.                                                                                |
+| 2:15–2:35 | **Desktop + Wispr Flow:** code-mixed dictation; the evaluator HUD and test bench.                                                           |
+| 2:35–2:50 | **Numbers:** one reply per query and 0 self-triggers in 20 cycles, no memory growth over 5 minutes, WCAG AAA contrast (from `npm run e2e`). |
 
 ## 6. Troubleshooting
 

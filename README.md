@@ -4,8 +4,8 @@ A silence-by-default visual co-pilot for blind and low-vision users in India.
 
 The phone camera watches silently and keeps a short spatial memory of what it sees. The app
 speaks **only** when asked a question (≤ 20 words, in the language of the question) or when a
-vehicle is closing in fast (880 Hz tone + ≤ 6-word alert). It returns to silence 85 ms after
-every reply.
+hazard is about to reach you: a DANGER double pulse at 1 kHz (or a softer CAUTION tone),
+panned toward the hazard, plus an alert of at most 5 words.
 
 - **Voice in:** Wispr Flow only (desktop hotkey or the mobile bubble), plus the evaluator test
   bench. There is no other speech recognition. Both go through one acoustic gate.
@@ -13,7 +13,16 @@ every reply.
   for languages the device cannot speak. Hazard alerts never wait on the network.
 - **Languages:** Hindi, Gujarati, Marathi, Tamil, Telugu, Bengali, Kannada, Malayalam, Punjabi
   and English, in Romanized or native script, including code-mixed speech.
-- **Vision:** COCO-SSD (lite MobileNet v2) on WebGL at ≤ 4 FPS, entirely on-device.
+- **Vision:** COCO-SSD on WebGL, entirely on-device, with adaptive frame rate (12 FPS walking,
+  5 still, 2 on low battery). An India-trained YOLO11n model ships in
+  `public/models/drishti-yolo/` but is **opt-in** (`?detector=yolo`) until it is evaluated:
+  it currently detects only `auto_rickshaw` among its India classes.
+- **Hazards:** time-to-collision per track, a walking corridor and step-based ego-motion, so a
+  parked car you walk past stays quiet. Optional depth (Depth-Anything-V2, Settings → Depth)
+  adds drop-offs, obstacles and head-height hazards.
+- **Memory:** "where are my keys", teaching objects, naming places; encrypted on the device.
+- **Privacy:** cloud use needs consent ("haan"); faces are blurred before upload; Aadhaar, PAN
+  and card numbers are detected on the phone and never sent.
 - **Cloud (optional):** Gemini Flash for reading currency notes and medicine strips.
 
 ## Run with Docker (one command)
@@ -198,12 +207,18 @@ src/
   contracts/               Domain schemas and the typed event bus
   engine/
     audio/                 Acoustic mutex, tone, ingestion bridge, gate, intent router, NLG
-    vision/                Camera, COCO-SSD sentinel, spatial ring buffer, looming maths
-    safety/                Emergency call-out system
+    vision/                Camera, detectors (COCO-SSD, YOLO), tracking ring buffer, depth
+    safety/                Hazard engine (TTC, corridor, ego-motion), call-outs, replay
+    memory/                Working, place and long-term memory (encrypted IndexedDB)
+    privacy/               Consent, face redaction, local OCR, sensitive-text screen
+    reading/               Currency, medicine and bus reading
+    sensors/               Step detector and compass
     cloud/                 Inspection proxy client and frame capture
     queryEngine.ts         Query → intent → edge / cloud / command → speech
     runtime.ts             Composition root wiring every subsystem
   ui/                      Accessible UI, state machine reducer, evaluator HUD, test bench
 server/                    Cloud inspection proxy (Gemini key, prompt, rate limit)
 e2e/acceptance.mjs         Acceptance suite
+android/                   Native Android app (experimental; not built in CI yet)
+training/                  YOLO training, export and evaluation pipeline
 ```
