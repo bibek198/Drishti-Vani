@@ -168,8 +168,10 @@ describe('QueryEngine', () => {
 
   it('tracks the last query language for emergency alerts', async () => {
     const s = setup();
+    expect(s.engine.getLastQueryLanguage()).toBeNull();
     s.bridge.injectSimulated('Aagal su che?');
     await s.flush();
     expect(s.engine.getLastLanguage()).toBe('gu-IN');
+    expect(s.engine.getLastQueryLanguage()).toBe('gu-IN');
   });
 });

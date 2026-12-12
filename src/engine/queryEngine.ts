@@ -163,6 +163,8 @@ export class QueryEngine {
   private sequence = 0;
   private inflight: AbortController | null = null;
   private lastLanguage: LanguageTag = 'hi-IN';
+  /** True once a query has been handled this session (its language is then meaningful). */
+  private hasQueried = false;
   private pendingForget: PendingForget | null = null;
   private unsubscribeRejected: (() => void) | null = null;
 
@@ -223,6 +225,11 @@ export class QueryEngine {
     return this.lastLanguage;
   }
 
+  /** Language of the most recent query, or null before the first one this session. */
+  getLastQueryLanguage(): LanguageTag | null {
+    return this.hasQueried ? this.lastLanguage : null;
+  }
+
   /** Processes one accepted utterance end-to-end. Resolves once the reply is handed off. */
   async handle(event: SpeechIngestionEvent): Promise<void> {
     const seq = ++this.sequence;
@@ -240,6 +247,7 @@ export class QueryEngine {
     else
       intent = applyReadingIntent(resolveIntent(event.cleanedTranscript, event.detectedLanguage));
     this.lastLanguage = intent.language;
+    this.hasQueried = true;
     this.opts.bus.emit('intent:resolved', intent);
 
     let resolution: Resolution | null;

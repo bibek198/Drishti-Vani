@@ -248,7 +248,8 @@ export class DrishtiRuntime {
     this.emergency = new EmergencyCalloutSystem({
       bus: this.bus,
       audio: this.audio.mutex,
-      getLanguage: () => this.query.getLastLanguage(),
+      // Alerts follow the language the user last spoke; before any query, the language setting.
+      getLanguage: () => this.query.getLastQueryLanguage() ?? this.voiceLanguage,
       // IMU walking state: closing explained by the user's own steps → OBSTACLE, not vehicle.
       ego: egoMotion,
       engine: this.hazardEngine,
