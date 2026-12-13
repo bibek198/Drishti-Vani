@@ -290,7 +290,7 @@ const ROMAN_MARKERS: ReadonlyArray<readonly [LanguageTag, RegExp]> = [
   ],
   [
     'hi-IN',
-    /\b(kya|kahan|kahaan|kidhar|hai|rasta|saaf|saf|aage|samne|samane|dekho|rukiye|chashma|batao|lagao|hatao|kitne|kitane|mera|meri|hoon|baitha|baithi|jagah|yaad|bhool|bhul|uske|usake|rakha)\b/giu,
+    /\b(kya|kahan|kahaan|kidhar|hai|rasta|saaf|saf|aage|samne|samane|dekho|rukiye|chashma|batao|lagao|hatao|kitne|kitane|mera|meri|hoon|baitha|baithi|jagah|yaad|bhool|bhul|uske|usake|rakha|karo|kariye|karna|karte|karti|band|chalu|kaise|kaisa|kaisi|aap|aapka|aapki|tum|tumhara|tumhari|mujhe|mujhko|kuch|kuchh|nahi|nahin|bhi|aur|kaun|kyun|kyon|kab|accha|achha|theek|thik|bahut|abhi|aaj|mausam|bolo|boliye|suniye|bataiye|chahiye|sakte|sakti|raha|rahi|rahe|namaste|shukriya|dhanyavad|dhanyavaad)\b/giu,
   ],
   // Conservative markers for Romanized South/East/Punjabi speech: only words that are not
   // also English or Hindi (no "ache", "undo", "ide").

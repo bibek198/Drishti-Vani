@@ -9,8 +9,8 @@ panned toward the hazard, plus an alert of at most 5 words.
 
 - **Voice in:** Wispr Flow only (desktop hotkey or the mobile bubble), plus the evaluator test
   bench. There is no other speech recognition. Both go through one acoustic gate.
-- **Voice out:** device voices, or natural Sarvam voices through the proxy (`SARVAM_API_KEY`)
-  for languages the device cannot speak. Hazard alerts never wait on the network.
+- **Voice out:** natural Sarvam Bulbul voices through the proxy (`SARVAM_API_KEY`, Settings →
+  Reply voice), or the device voice. Hazard alerts never wait on the network.
 - **Languages:** Hindi, Gujarati, Marathi, Tamil, Telugu, Bengali, Kannada, Malayalam, Punjabi
   and English, in Romanized or native script, including code-mixed speech.
 - **Vision:** COCO-SSD on WebGL, entirely on-device, with adaptive frame rate (12 FPS walking,
@@ -23,7 +23,11 @@ panned toward the hazard, plus an alert of at most 5 words.
 - **Memory:** "where are my keys", teaching objects, naming places; encrypted on the device.
 - **Privacy:** cloud use needs consent ("haan"); faces are blurred before upload; Aadhaar, PAN
   and card numbers are detected on the phone and never sent.
-- **Cloud (optional):** Gemini Flash for reading currency notes and medicine strips.
+- **Conversation:** greetings, thanks, "kaise ho", the time and date are answered politely on
+  the device, even offline. Any other question ("aaj kya khaana banau?", "tell me a joke")
+  gets a short, polite cloud answer, with the camera frame as context when it helps.
+- **Cloud (optional):** Gemini Flash-Lite for open questions and for reading currency notes,
+  medicine strips and bus boards.
 
 ## Run with Docker (one command)
 
@@ -151,19 +155,20 @@ CI runs on every push and pull request to `main`:
 
 The acceptance suite maps to PRD §9 and TRD §9.2:
 
-| Check | Criterion                                                                      |
-| ----- | ------------------------------------------------------------------------------ |
-| AC1   | Silence invariant: no speech or tone while idle with live detections           |
-| AC2   | Emergency override: 880 Hz tone < 200 ms, 10 / 10 trials, alert ≤ 6 words      |
-| AC3   | Every reply ≤ 20 words, across all presets in all three languages              |
-| AC4   | Echo immunity: 20 cycles with the app's own speech fed back into the mic       |
-| AC5   | Acoustic gating: low-confidence and anchorless noise produce no reply          |
-| AC6   | Privacy curtain: < 50 ms, video track disabled, confirmed by voice             |
-| AC7   | HUD dividers rendered at 35 % and 65 % of the canvas width                     |
-| REARM | Mic re-arms 85 ± 10 ms after playback                                          |
-| LAT   | Edge query to speech start ≤ 150 ms                                            |
-| A11Y  | axe-core WCAG 2.2 AA plus AAA contrast, in idle, emergency and curtain states  |
-| MEM   | Tensor count flat during continuous inference (`E2E_SOAK_MS=300000` for 5 min) |
+| Check | Criterion                                                                         |
+| ----- | --------------------------------------------------------------------------------- |
+| AC1   | Silence invariant: no speech or tone while idle with live detections              |
+| AC2   | Emergency override: 880 Hz tone < 200 ms, 10 / 10 trials, alert ≤ 6 words         |
+| AC3   | Every reply ≤ 20 words, across all presets in all three languages                 |
+| AC4   | Echo immunity: 20 cycles with the app's own speech fed back into the mic          |
+| AC5   | Acoustic gating: low-confidence speech and noise (horns, taps, hums) get no reply |
+| CHAT  | "Hello" gets a polite on-device reply; an open question gets exactly one reply    |
+| AC6   | Privacy curtain: < 50 ms, video track disabled, confirmed by voice                |
+| AC7   | HUD dividers rendered at 35 % and 65 % of the canvas width                        |
+| REARM | Mic re-arms 85 ± 10 ms after playback                                             |
+| LAT   | Edge query to speech start ≤ 150 ms                                               |
+| A11Y  | axe-core WCAG 2.2 AA plus AAA contrast, in idle, emergency and curtain states     |
+| MEM   | Tensor count flat during continuous inference (`E2E_SOAK_MS=300000` for 5 min)    |
 
 Real-device checks that automation cannot cover: actual TTS voices and pronunciation,
 sustained FPS and thermals on a mid-range phone, and live Wispr Flow dictation.

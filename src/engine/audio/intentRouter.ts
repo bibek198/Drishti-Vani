@@ -354,8 +354,15 @@ function payload(
 }
 
 /**
+ * Questions about the surroundings ("samne kya hai", "what do you see", "aas paas kya hai").
+ * Only these get the on-device scene summary; other unmatched speech is GENERAL_CHAT.
+ */
+const SCENE_CUE =
+  /(?:\b(?:samne|saamne|samane|samnay|aage|aagey|aagal|agal|aas paas|aaspaas|aju baju|around|front|ahead|surrounding|surroundings|see|seeing|dekho|dekh|dekhte|dikh|dikhta|dikhai|dikhayi|nazar|scene|describe|chaaro|charo|room|kamra|kamre|yahan|idhar|ahiya)\b|सामने|आगे|आसपास|देखो|दिख|यहाँ|સામે|આગળ|આસપાસ|અહીં)/iu;
+
+/**
  * Semantic intent router (TRD §6.1, hardened):
- *   acknowledgement → privacy → clearance → identify → find object → scene summary.
+ *   acknowledgement → privacy → clearance → identify → find object → scene summary → chat.
  * `text` should already be cleaned (lowercase, no punctuation); `language` comes from
  * ingestion so replies match the query's language.
  */
@@ -396,7 +403,12 @@ export function resolveIntent(
   const entry = findLexiconEntry(query);
   if (entry) return findPayload(entry, language, query);
 
-  return payload('SCENE_SUMMARY', 'EDGE_SPATIAL_BUFFER', language, query, true);
+  if (SCENE_CUE.test(query)) {
+    return payload('SCENE_SUMMARY', 'EDGE_SPATIAL_BUFFER', language, query, true);
+  }
+  // Anything else ("hello", "aaj mausam kaisa hai", "tell me a joke") is conversation:
+  // small talk is answered on the device first, the rest by the cloud chat.
+  return payload('GENERAL_CHAT', 'CLOUD_GEMINI_VLM', language, query, true);
 }
 
 // ───────────────────────────── memory intents (v2 §2.3) ─────────────────────────────

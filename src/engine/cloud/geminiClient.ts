@@ -37,6 +37,7 @@ export interface CloudPrivacyPolicy {
 }
 
 export interface GeminiInspectionInput {
+  /** JPEG frame; '' only in 'chat' mode, when the camera is off or behind the curtain. */
   base64Jpeg: string;
   query: string;
   language: LanguageTag;
@@ -58,8 +59,11 @@ export interface GeminiInspectionInput {
   mode?: InspectMode;
 }
 
-/** POST /api/inspect `mode`. 'general' (the default) is not sent. */
-export type InspectMode = 'general' | 'currency' | 'medicine' | 'bus' | 'document';
+/**
+ * POST /api/inspect `mode`. 'general' (the default) is not sent. 'chat' is a polite answer to
+ * any question, with the frame as optional context.
+ */
+export type InspectMode = 'general' | 'chat' | 'currency' | 'medicine' | 'bus' | 'document';
 
 /**
  * CloudVLMResponse plus the proxy's validated reading JSON, when the request had a structured
@@ -71,7 +75,7 @@ export interface GeminiInspectionResult extends CloudVLMResponse {
 
 /** POST /api/inspect body. Field names are the proxy contract (see server/src/validate.ts). */
 export interface InspectRequestBody {
-  imageBase64: string;
+  imageBase64?: string;
   query: string;
   language: LanguageTag;
   sceneGraph?: GeminiInspectionInput['sceneGraph'];
@@ -113,6 +117,11 @@ export function redactBeforeUpload<T extends RedactableFrame>(
   if (frame.base64Jpeg === '') return null;
   if (frame.redaction) return frame.redaction.status === 'redacted' ? frame : null;
   return requireRedaction ? null : frame;
+}
+
+/** A chat request without a frame: nothing visual leaves the device, so no redaction check. */
+function isImageFreeChat(input: GeminiInspectionInput): boolean {
+  return input.mode === 'chat' && input.base64Jpeg === '';
 }
 
 // ───────────────────────────── device id ─────────────────────────────
@@ -160,7 +169,7 @@ function clip(text: string, max: number): string {
 
 export function buildInspectRequestBody(input: GeminiInspectionInput): InspectRequestBody {
   const body: InspectRequestBody = {
-    imageBase64: input.base64Jpeg,
+    ...(input.base64Jpeg !== '' ? { imageBase64: input.base64Jpeg } : {}),
     query: clip(input.query, MAX_TEXT_CHARS),
     language: input.language,
   };
@@ -323,7 +332,10 @@ export class GeminiClient {
     let spoken: string | null = null;
     if (this.privacy && !this.privacy.hasConsent()) {
       spoken = privacyPhrase('CONSENT_PROMPT', input.language);
-    } else if (!redactBeforeUpload(input, this.privacy?.requireRedaction ?? false)) {
+    } else if (
+      !isImageFreeChat(input) &&
+      !redactBeforeUpload(input, this.privacy?.requireRedaction ?? false)
+    ) {
       spoken = privacyPhrase('FACE_CHECK_UNAVAILABLE', input.language);
     }
     if (spoken === null) return null;

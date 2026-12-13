@@ -70,6 +70,28 @@ describe('acoustic gate', () => {
     );
   });
 
+  it('accepts conversation without an anchor word but still drops noise', () => {
+    for (const text of [
+      'hello',
+      'thank you',
+      'who is the prime minister of india',
+      'tell me a joke',
+    ]) {
+      expect(evaluateAcousticInput({ confidence: 0.9, cleanedTranscript: text }), text).toEqual({
+        valid: true,
+      });
+    }
+    for (const text of ['honk honk beeep', 'tak tak tak', 'uh um hmm', 'beep', 'banana']) {
+      expect(evaluateAcousticInput({ confidence: 0.9, cleanedTranscript: text }), text).toEqual({
+        valid: false,
+        reason: 'NO_ANCHOR',
+      });
+    }
+    expect(
+      evaluateAcousticInput({ confidence: 0.4, cleanedTranscript: 'hello there my friend' }),
+    ).toEqual({ valid: false, reason: 'LOW_CONFIDENCE' });
+  });
+
   it('accepts anchored Romanized and native-script queries', () => {
     expect(
       evaluateAcousticInput({ confidence: 0.9, cleanedTranscript: 'rasta saaf hai' }).valid,

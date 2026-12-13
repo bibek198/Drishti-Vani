@@ -24,6 +24,12 @@ import {
 } from './audio/intentRouter';
 import { cleanTranscript, detectLanguage } from './audio/language';
 import {
+  composeChatUnavailable,
+  composeSmallTalk,
+  resolveSmallTalk,
+  type SmallTalkKind,
+} from './audio/smallTalk';
+import {
   composeCameraUnavailableResponse,
   composeClearanceResponse,
   composeCloudErrorResponse,
@@ -176,7 +182,12 @@ export class QueryEngine {
   start(): void {
     if (this.unsubscribe) return;
     this.unsubscribe = this.opts.bus.on('speech:ingested', (event) => {
-      void this.handle(event);
+      // Handle after the current emit finishes, so every listener (the UI's processing state)
+      // sees `speech:ingested` before this utterance's `query:answered`, even for replies
+      // composed synchronously (small talk, privacy commands).
+      queueMicrotask(() => {
+        void this.handle(event);
+      });
     });
     // The acoustic gate drops anchor-less utterances ("haan", "sab bhool jao", "aur uske left
     // mein?"). Rescue only those that are memory commands or a pending confirmation.
@@ -241,9 +252,13 @@ export class QueryEngine {
       this.opts.privacy?.handleCommand(event.cleanedTranscript, event.detectedLanguage) ?? null;
     if (privacyReply !== null) this.pendingForget = null;
     const memoryRoute = privacyReply === null ? this.routeMemory(event) : null;
+    // Greetings, thanks, "kaise ho", the time: answered politely on the device, even offline.
+    const smallTalk =
+      privacyReply === null && !memoryRoute ? resolveSmallTalk(event.cleanedTranscript) : null;
     let intent: IntentPayload;
     if (privacyReply !== null) intent = privacyIntentPayload(event);
     else if (memoryRoute) intent = memoryIntentPayload(memoryRoute, event);
+    else if (smallTalk) intent = smallTalkIntentPayload(smallTalk, event);
     else
       intent = applyReadingIntent(resolveIntent(event.cleanedTranscript, event.detectedLanguage));
     this.lastLanguage = intent.language;
@@ -253,7 +268,12 @@ export class QueryEngine {
     let resolution: Resolution | null;
     if (privacyReply !== null) resolution = { response: privacyReply, path: 'EDGE_BUFFER' };
     else if (memoryRoute) resolution = await this.resolveMemory(memoryRoute, intent, event);
-    else resolution = await this.resolve(intent, event, seq);
+    else if (smallTalk) {
+      resolution = {
+        response: composeSmallTalk(smallTalk, intent.language, new Date(this.now())),
+        path: event.source === 'EVALUATOR_HUD_SIMULATOR' ? 'SIMULATOR' : 'EDGE_BUFFER',
+      };
+    } else resolution = await this.resolve(intent, event, seq);
     if (resolution === null || seq !== this.sequence) return; // superseded
 
     if (this.opts.memorySystem && !resolution.skipTurn) {
@@ -307,6 +327,10 @@ export class QueryEngine {
         if (next !== current) this.opts.setCurtainEnabled(next);
         return { response: composePrivacyResponse(next, lang), path: edgePath };
       }
+
+      case 'GENERAL_CHAT':
+        // Conversation works behind the curtain too; the camera frame is simply not sent.
+        return this.resolveChat(intent, seq);
 
       default:
         break;
@@ -401,6 +425,62 @@ export class QueryEngine {
       language: lang,
       frameCaptureMs: frame.captureMs,
       ...(frame.redaction ? { redaction: frame.redaction } : {}),
+      ...this.cloudContext(),
+    };
+    const result = await this.opts.cloud.inspect(input, controller.signal);
+    if (seq !== this.sequence || controller.signal.aborted) return null;
+    this.inflight = null;
+
+    return {
+      response: result.spokenAnswer,
+      path: 'GEMINI_VLM',
+      ...(result.error ? { cloudError: result.error.code } : {}),
+    };
+  }
+
+  /**
+   * A polite cloud answer to any question. The current frame goes along as context when the
+   * camera is on (face-redacted, ID documents screened); with the curtain on or no camera
+   * the question is sent without an image.
+   */
+  private async resolveChat(intent: IntentPayload, seq: number): Promise<Resolution | null> {
+    const lang = intent.language;
+    if (!this.opts.cloud) {
+      return { response: composeChatUnavailable(lang), path: 'EDGE_BUFFER' };
+    }
+    const privacy = this.opts.privacy;
+    const consentPrompt = privacy?.checkCloudAllowed(lang) ?? null;
+    if (consentPrompt !== null) return { response: consentPrompt, path: 'EDGE_BUFFER' };
+
+    const controller = new AbortController();
+    let frame: CapturedFrame | null = null;
+    if (!this.opts.isCurtainEnabled()) {
+      const captured = this.opts.captureFrame();
+      frame = captured instanceof Promise ? await captured : captured;
+      if (seq !== this.sequence) return null;
+    }
+
+    this.inflight = controller;
+    if (frame && privacy) {
+      const local = await privacy.screenBeforeUpload(
+        frame,
+        intent.rawQuery,
+        lang,
+        controller.signal,
+      );
+      if (seq !== this.sequence || controller.signal.aborted) return null;
+      if (local !== null) {
+        this.inflight = null;
+        return { response: local, path: 'EDGE_BUFFER' };
+      }
+    }
+    const input: CloudInspectionInput = {
+      base64Jpeg: frame?.base64 ?? '',
+      query: intent.rawQuery,
+      language: lang,
+      frameCaptureMs: frame?.captureMs ?? 0,
+      mode: 'chat',
+      ...(frame?.redaction ? { redaction: frame.redaction } : {}),
       ...this.cloudContext(),
     };
     const result = await this.opts.cloud.inspect(input, controller.signal);
@@ -634,6 +714,17 @@ export class QueryEngine {
       recentTurns: mem.conversation.recent().map(({ user, assistant }) => ({ user, assistant })),
     };
   }
+}
+
+function smallTalkIntentPayload(kind: SmallTalkKind, event: SpeechIngestionEvent): IntentPayload {
+  return {
+    intent: 'GENERAL_CHAT',
+    routeTarget: 'INTERNAL_COMMAND',
+    targetEntity: `smalltalk:${kind}`,
+    language: event.detectedLanguage,
+    rawQuery: event.cleanedTranscript,
+    isAcousticallyValid: true,
+  };
 }
 
 function privacyIntentPayload(event: SpeechIngestionEvent): IntentPayload {

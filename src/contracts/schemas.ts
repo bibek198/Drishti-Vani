@@ -164,6 +164,7 @@ export type RecognizedIntentType =
   | 'CLEARANCE_CHECK' // "Rasta saaf hai?", "Is the path clear?"
   | 'IDENTIFY_ITEM' // "Yeh kya hai?", "Note kitne ka hai?", "Dawa padho"
   | 'PRIVACY_TOGGLE' // "Parda lagao", "Parda hatao", "Privacy mode"
+  | 'GENERAL_CHAT' // "Hello", "Aaj mausam kaisa hai?", any other question (polite cloud answer)
   | 'UNKNOWN_FALLBACK'; // Unparsable or below acoustic threshold
 
 export type RouteTarget = 'EDGE_SPATIAL_BUFFER' | 'CLOUD_GEMINI_VLM' | 'INTERNAL_COMMAND';

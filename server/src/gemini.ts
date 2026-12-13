@@ -118,7 +118,9 @@ export function buildGeminiRequest(
         role: 'user',
         parts: [
           { text: buildModePrompt(req) },
-          { inlineData: { mimeType: 'image/jpeg', data: req.imageBase64 } },
+          ...(req.imageBase64
+            ? [{ inlineData: { mimeType: 'image/jpeg', data: req.imageBase64 } }]
+            : []),
         ],
       },
     ],

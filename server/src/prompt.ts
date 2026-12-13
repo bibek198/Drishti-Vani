@@ -108,8 +108,51 @@ Schema: {"route":string|null,"destination":string|null,"confidence":"high"|"medi
 "issue":"blurry"|"partial"|"folded"|"none"}`,
 };
 
-/** Prompt for one request: the strict-JSON reading instruction, or the spec VLM prompt. */
+// ───────────────────────────── conversation ('chat' mode) ─────────────────────────────
+
+export const CHAT_PROMPT_TEMPLATE = `You are Drishti, a warm, polite companion for a blind person in India. They spoke to
+you by voice and will hear your reply through text-to-speech.
+Rules:
+1. Answer in {language}, as an Indian speaker would say it naturally. Code-mixing is fine.
+2. Be kind and respectful. Answer the actual question, including general knowledge, small
+   talk, advice and simple maths. At most 2 short sentences, 20 words. No emojis, lists or
+   markdown.
+3. {camera_rule}
+4. If something in view is dangerous (vehicle, stairs, open drain, edge, fire), say it first.
+5. Never invent facts: do not describe weather, time, places or things you were not given.
+   You have no live data (weather, news, prices); say so in a few words and suggest a
+   source, such as a weather app. For medical, legal or money decisions, suggest a
+   trusted person or professional.
+6. Directions are left/right/ahead/behind; distances in steps (1 step ≈ 0.7 m).
+Detected objects: {scene_graph_json}
+Place: {place_context}
+Recent turns: {last_3_turns}
+User: {query}`;
+
+const CAMERA_RULE_WITH_FRAME =
+  "A camera frame from the user's chest is attached. Use it only when the question is about " +
+  "their surroundings; otherwise ignore it. Never say 'in the image'.";
+const CAMERA_RULE_NO_FRAME =
+  'The camera is off right now. If the question needs sight, say politely that the camera is off.';
+
+export function buildChatPrompt(req: InspectRequest): string {
+  const values: Record<string, string> = {
+    language: LANGUAGE_NAMES[req.language] ?? req.language,
+    camera_rule: req.imageBase64 ? CAMERA_RULE_WITH_FRAME : CAMERA_RULE_NO_FRAME,
+    scene_graph_json: sceneGraphJson(req.sceneGraph),
+    place_context: req.placeContext?.trim() ? req.placeContext.trim() : 'unknown',
+    last_3_turns: lastTurns(req.recentTurns),
+    query: req.query,
+  };
+  return CHAT_PROMPT_TEMPLATE.replace(
+    /\{(language|camera_rule|scene_graph_json|place_context|last_3_turns|query)\}/g,
+    (_m, key: string) => values[key] ?? '',
+  );
+}
+
+/** Prompt for one request: the strict-JSON reading instruction, the chat prompt, or the spec VLM prompt. */
 export function buildModePrompt(req: InspectRequest): string {
+  if (req.mode === 'chat') return buildChatPrompt(req);
   if (isStructuredMode(req.mode)) {
     return `${READING_INSTRUCTIONS[req.mode]}
 User question (context only): ${req.query}`;
