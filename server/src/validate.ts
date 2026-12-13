@@ -16,7 +16,8 @@ export interface Turn {
 
 /** Body of POST /api/inspect. Mirrors the client's GeminiInspectionInput extras. */
 export interface InspectRequest {
-  imageBase64: string;
+  /** JPEG camera frame. Optional only in 'chat' mode (curtain on or camera off). */
+  imageBase64?: string;
   query: string;
   language: string;
   sceneGraph?: SceneObject[];
@@ -26,13 +27,17 @@ export interface InspectRequest {
   mode?: InspectMode;
 }
 
-/** 'general' is the open-ended VLM answer; the others are reading modes. */
-export type InspectMode = 'general' | 'currency' | 'medicine' | 'bus' | 'document';
+/**
+ * 'general' is the open-ended VLM answer about the frame, 'chat' a polite conversational
+ * answer to any question (the frame is optional context); the others are reading modes.
+ */
+export type InspectMode = 'general' | 'chat' | 'currency' | 'medicine' | 'bus' | 'document';
 /** Modes whose answer is strict JSON, validated here and returned as `structured`. */
 export type StructuredMode = 'currency' | 'medicine' | 'bus';
 
 export const INSPECT_MODES: readonly InspectMode[] = [
   'general',
+  'chat',
   'currency',
   'medicine',
   'bus',
@@ -120,12 +125,17 @@ export function validateInspectBody(body: unknown, maxImageBytes: number): Valid
 
   const { imageBase64, query, language, sceneGraph, placeContext, recentTurns, mode } = body;
 
-  if (typeof imageBase64 !== 'string' || imageBase64 === '') return bad('imageBase64 is required');
-  if (base64DecodedBytes(imageBase64) > maxImageBytes)
-    return { ok: false, status: 413, message: `image exceeds ${maxImageBytes} bytes` };
-  if (!BASE64.test(imageBase64)) return bad('imageBase64 must be plain base64 (no data: prefix)');
-  // Every JPEG starts with FF D8 FF, which is "/9j/" in base64.
-  if (!imageBase64.startsWith('/9j/')) return bad('image must be a JPEG');
+  const imageOptional = mode === 'chat';
+  const hasImage = imageBase64 !== undefined && imageBase64 !== null && imageBase64 !== '';
+  if (hasImage || !imageOptional) {
+    if (typeof imageBase64 !== 'string' || imageBase64 === '')
+      return bad('imageBase64 is required');
+    if (base64DecodedBytes(imageBase64) > maxImageBytes)
+      return { ok: false, status: 413, message: `image exceeds ${maxImageBytes} bytes` };
+    if (!BASE64.test(imageBase64)) return bad('imageBase64 must be plain base64 (no data: prefix)');
+    // Every JPEG starts with FF D8 FF, which is "/9j/" in base64.
+    if (!imageBase64.startsWith('/9j/')) return bad('image must be a JPEG');
+  }
 
   if (typeof query !== 'string' || query.trim() === '') return bad('query is required');
   if (query.length > LIMITS.QUERY_CHARS) return bad(`query exceeds ${LIMITS.QUERY_CHARS} chars`);
@@ -133,7 +143,8 @@ export function validateInspectBody(body: unknown, maxImageBytes: number): Valid
   if (typeof language !== 'string' || !(language in LANGUAGE_NAMES))
     return bad('language is not supported');
 
-  const value: InspectRequest = { imageBase64, query: query.trim(), language };
+  const value: InspectRequest = { query: query.trim(), language };
+  if (typeof imageBase64 === 'string' && imageBase64 !== '') value.imageBase64 = imageBase64;
 
   if (sceneGraph !== undefined && sceneGraph !== null) {
     const parsed = parseSceneGraph(sceneGraph);

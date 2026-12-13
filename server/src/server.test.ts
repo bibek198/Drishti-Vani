@@ -4,7 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 import { DEFAULT_GEMINI_MODEL, loadConfig, type ServerConfig } from './config.ts';
 import { buildGeminiRequest, callGemini, extractText } from './gemini.ts';
-import { buildPrompt, VLM_SYSTEM_PROMPT_TEMPLATE } from './prompt.ts';
+import {
+  buildChatPrompt,
+  buildModePrompt,
+  buildPrompt,
+  VLM_SYSTEM_PROMPT_TEMPLATE,
+} from './prompt.ts';
 import { RateLimiter } from './rateLimit.ts';
 import { base64DecodedBytes, validateInspectBody, type InspectRequest } from './validate.ts';
 
@@ -130,10 +135,55 @@ describe('validation', () => {
     if (!r.ok) expect(r.status).toBe(status);
   });
 
+  it('chat mode accepts a question without an image; other modes still need one', () => {
+    const { imageBase64: _image, ...noImage } = validBody;
+    const chat = validateInspectBody({ ...noImage, mode: 'chat' }, 1e6);
+    expect(chat.ok).toBe(true);
+    if (chat.ok) {
+      expect(chat.value.mode).toBe('chat');
+      expect(chat.value).not.toHaveProperty('imageBase64');
+    }
+    expect(validateInspectBody({ ...noImage }, 1e6).ok).toBe(false);
+    expect(validateInspectBody({ ...noImage, mode: 'currency' }, 1e6).ok).toBe(false);
+    // A frame sent with a chat question is still validated.
+    expect(
+      validateInspectBody({ ...validBody, mode: 'chat', imageBase64: 'iVBORw0KGgo=' }, 1e6).ok,
+    ).toBe(false);
+  });
+
   it('computes decoded base64 size', () => {
     expect(base64DecodedBytes('QUJD')).toBe(3);
     expect(base64DecodedBytes('QUI=')).toBe(2);
     expect(base64DecodedBytes('QQ==')).toBe(1);
+  });
+});
+
+describe('chat prompt', () => {
+  const base: InspectRequest = { query: 'Tell me a joke', language: 'en-IN', mode: 'chat' };
+
+  it('asks for a polite, brief answer to any question in the user language', () => {
+    const prompt = buildModePrompt(base);
+    expect(prompt).toBe(buildChatPrompt(base));
+    expect(prompt).toContain('polite');
+    expect(prompt).toContain('simple Indian English');
+    expect(prompt).toContain('The camera is off right now');
+    expect(prompt).toContain('User: Tell me a joke');
+    expect(prompt).not.toMatch(/\{[a-z_0-9]+\}/u);
+  });
+
+  it('tells the model to use the frame only when the question is about the surroundings', () => {
+    const prompt = buildChatPrompt({ ...base, imageBase64: JPEG });
+    expect(prompt).toContain('camera frame');
+    expect(prompt).not.toContain('The camera is off right now');
+  });
+
+  it('sends no image part when the chat has no frame', () => {
+    const body = buildGeminiRequest(base) as {
+      contents: Array<{ parts: Array<Record<string, unknown>> }>;
+    };
+    expect(body.contents[0]?.parts).toHaveLength(1);
+    const withFrame = buildGeminiRequest({ ...base, imageBase64: JPEG }) as typeof body;
+    expect(withFrame.contents[0]?.parts).toHaveLength(2);
   });
 });
 
