@@ -75,6 +75,18 @@ describe('CloudVoice', () => {
     expect(voice({ isOnline: () => false }).v.prefersCloud('ta-IN')).toBe(false);
   });
 
+  it('speaks every reply with the natural voice when preferred', () => {
+    let natural = true;
+    const { v } = voice({ preferNatural: () => natural });
+    expect(v.prefersCloud('hi-IN')).toBe(true);
+    natural = false;
+    expect(v.prefersCloud('hi-IN')).toBe(false);
+    expect(v.prefersCloud('ta-IN')).toBe(true);
+    expect(
+      voice({ preferNatural: () => true, hasConsent: () => false }).v.prefersCloud('hi-IN'),
+    ).toBe(false);
+  });
+
   it('caches alert clips in memory and the store, and reloads them', async () => {
     const store = new MemoryStore();
     const { v, calls } = voice({ store });
