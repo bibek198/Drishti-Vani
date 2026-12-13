@@ -7,9 +7,9 @@ import type { LanguageTag } from '../../contracts';
  * Policy, applied by the audio mutex:
  *  - Hazard alerts: a cached clip plays instantly; otherwise the device voice speaks at once
  *    and the clip is fetched in the background for next time (`rememberAlert`).
- *  - Replies: the device voice when it has one for the language (zero latency); Sarvam only
- *    when it does not (common for Gujarati, Tamil, Bengali… on budget phones), with a short
- *    timeout that falls back to the device voice.
+ *  - Replies: Sarvam when the user picked the natural voice, or when the device has no voice
+ *    for the language (common for Gujarati, Tamil, Bengali… on budget phones). The device
+ *    voice is the fallback when Sarvam fails or does not answer in time.
  *
  * Privacy: only alert clips ("Car aage, ruko") are stored, and they hold no scene detail.
  * Reply audio lives in memory for one playback and is never persisted.
@@ -69,7 +69,11 @@ export interface CloudVoiceOptions {
 
 export const TTS_PATH = '/api/tts';
 const CLIP_CACHE_NAME = 'dv-alert-clips-v1';
-const DEFAULT_REPLY_TIMEOUT_MS = 1500;
+/**
+ * Bulbul took 1.2-3.7 s per reply in measurements on 2026-12-13, so a shorter budget sends
+ * most replies to the robotic device voice. The proxy itself gives up at 5 s.
+ */
+const DEFAULT_REPLY_TIMEOUT_MS = 5500;
 const ALERT_TIMEOUT_MS = 8000;
 
 function clipKey(text: string, language: LanguageTag): string {
