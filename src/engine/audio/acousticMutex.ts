@@ -230,8 +230,8 @@ export class AudioMutexEngine {
   }
 
   /**
-   * Routes one utterance: a cached alert clip (instant), a cloud reply clip (only when the
-   * device has no voice for the language), or device speech synthesis. Alerts never wait on
+   * Routes one utterance: a cached alert clip (instant), a cloud reply clip (the natural voice,
+   * or any language the device cannot speak), or device speech synthesis. Alerts never wait on
    * the network; an uncached alert is spoken by the device and cached for next time.
    */
   private runUtterance(text: string, language: LanguageTag, gen: number): Promise<SpeakOutcome> {

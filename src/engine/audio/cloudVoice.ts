@@ -59,6 +59,8 @@ export interface CloudVoiceOptions {
    * omitted means allowed (tests, tooling). Clips already cached still play.
    */
   hasConsent?: () => boolean;
+  /** Speak every reply with the cloud voice when available, not only unsupported languages. */
+  preferNatural?: () => boolean;
   /** Reply synthesis budget before falling back to the device voice. */
   replyTimeoutMs?: number;
   createObjectUrl?: (blob: Blob) => string;
@@ -192,7 +194,8 @@ export class CloudVoice implements VoiceOutput {
   }
 
   prefersCloud(language: LanguageTag): boolean {
-    return this.canFetch() && !this.opts.hasLocalVoice(language);
+    if (!this.canFetch()) return false;
+    return (this.opts.preferNatural?.() ?? false) || !this.opts.hasLocalVoice(language);
   }
 
   cachedClip(text: string, language: LanguageTag): string | null {

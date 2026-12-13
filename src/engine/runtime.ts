@@ -7,6 +7,7 @@ import {
 import { isThreatClass } from '../config/constants';
 import { createAudioPipeline, type AudioPipeline } from './audio/audioPipeline';
 import { CloudVoice, createCacheStorageClipStore } from './audio/cloudVoice';
+import { getVoicePreference } from './audio/voiceSettings';
 import { wisprCue, wisprNotReady } from './audio/wisprCue';
 import {
   createGeminiClientFromEnv,
@@ -222,6 +223,8 @@ export class DrishtiRuntime {
       isOnline: () => typeof navigator === 'undefined' || navigator.onLine,
       // Reply and alert text is sent to the TTS proxy only after cloud consent.
       hasConsent: () => cloudConsent.hasConsent(),
+      // Sarvam Bulbul speaks every reply when configured (Settings → Voice), device as fallback.
+      preferNatural: () => getVoicePreference() === 'natural',
     });
     this.audio.mutex.setVoice(this.voice);
     void this.voice.loadCache();

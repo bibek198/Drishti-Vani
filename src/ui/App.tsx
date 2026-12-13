@@ -3,6 +3,7 @@ import { ActionBar } from './components/ActionBar';
 import { AnswerCard } from './components/AnswerCard';
 import { CameraViewport } from './components/CameraViewport';
 import { DepthSettings } from './components/DepthSettings';
+import { VoiceSettings } from './components/VoiceSettings';
 import { ConsentCard } from './components/ConsentCard';
 import { DictationField } from './components/DictationField';
 import { EmergencyAlertRegion } from './components/EmergencyAlertRegion';
@@ -326,6 +327,7 @@ export function App() {
         onClose={closeSettings}
         extra={
           <>
+            <VoiceSettings />
             <DepthSettings />
             <PrivacySettings consent={consent} />
           </>
