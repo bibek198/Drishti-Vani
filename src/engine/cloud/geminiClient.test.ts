@@ -109,6 +109,35 @@ describe('GeminiClient (via the /api/inspect proxy)', () => {
     expect(Object.keys(body).sort()).toEqual(['imageBase64', 'language', 'query']);
   });
 
+  it('sends a frame-less chat question without an image, past the redaction check', async () => {
+    let sent: InspectRequestBody | null = null;
+    const fetchImpl: typeof fetch = (_url, init) => {
+      sent = JSON.parse(init?.body as string) as InspectRequestBody;
+      return Promise.resolve(jsonResponse({ spokenAnswer: 'Namaste! Aaj dhoop hai.' }));
+    };
+    const strict = new GeminiClient({
+      baseUrl: '',
+      fetchImpl,
+      isOnline: () => true,
+      getDeviceId: () => 'device-test-1',
+      privacy: { hasConsent: () => true, requireRedaction: true },
+    });
+    const res = await strict.inspect({
+      ...input,
+      base64Jpeg: '',
+      query: 'aaj mausam kaisa hai',
+      mode: 'chat',
+    });
+    expect(res.spokenAnswer).toBe('Namaste! Aaj dhoop hai.');
+    expect(sent).not.toBeNull();
+    expect(sent).not.toHaveProperty('imageBase64');
+    expect(sent).toMatchObject({ mode: 'chat' });
+
+    // A general (non-chat) request with no frame is still refused before upload.
+    const refused = await strict.inspect({ ...input, base64Jpeg: '' });
+    expect(refused.spokenAnswer).not.toBe('Namaste! Aaj dhoop hai.');
+  });
+
   it('is not configured when disabled, and fails fast offline', async () => {
     const never: typeof fetch = () => Promise.reject(new Error('should not be called'));
     const disabled = client(never, { baseUrl: null });

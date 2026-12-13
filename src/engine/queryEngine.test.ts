@@ -60,6 +60,7 @@ function setup(opts: { cloud?: CloudInspector | null; frame?: boolean } = {}) {
   const flush = () => new Promise((r) => setTimeout(r, 0));
   return {
     engine,
+    bus,
     buffer,
     bridge,
     spoken,
@@ -164,6 +165,72 @@ describe('QueryEngine', () => {
     noFrame.bridge.injectSimulated('What is this?', 'en-IN');
     await noFrame.flush();
     expect(noFrame.spoken[0]?.text).toBe('The camera is not ready yet.');
+  });
+
+  it('greets politely on the device without calling the cloud', async () => {
+    const cloud = new DeferredCloud();
+    const s = setup({ cloud });
+    s.bridge.ingest('Hello', 'WISPR_FLOW_DESKTOP', 1);
+    await s.flush();
+    expect(s.spoken).toEqual([
+      { text: 'Hello! I am Drishti. How can I help you?', language: 'en-IN' },
+    ]);
+    expect(cloud.calls).toHaveLength(0);
+    expect(s.answers[0]?.intent).toMatchObject({
+      intent: 'GENERAL_CHAT',
+      targetEntity: 'smalltalk:GREETING',
+    });
+
+    s.tick(2_000);
+    s.bridge.ingest('Shukriya', 'WISPR_FLOW_DESKTOP', 1);
+    await s.flush();
+    expect(s.spoken[1]?.text).toBe('Koi baat nahi. Aur kuch chahiye to boliye.');
+  });
+
+  it('emits query:answered after speech:ingested reaches every listener, even for instant replies', async () => {
+    const s = setup();
+    const order: string[] = [];
+    // Registered after the engine, like the UI: it must still see the utterance first.
+    s.bus.on('speech:ingested', () => order.push('ingested'));
+    s.bus.on('query:answered', () => order.push('answered'));
+    s.bridge.ingest('Hello', 'WISPR_FLOW_DESKTOP', 1);
+    s.bridge.ingest('cloud band karo', 'WISPR_FLOW_DESKTOP', 1);
+    await s.flush();
+    expect(order).toEqual(['ingested', 'ingested', 'answered', 'answered']);
+  });
+
+  it('answers any other question through the cloud chat, with the frame as context', async () => {
+    const cloud = new DeferredCloud();
+    const s = setup({ cloud });
+    s.bridge.ingest('Who is the prime minister of India?', 'WISPR_FLOW_DESKTOP', 1);
+    await s.flush();
+    expect(cloud.calls).toHaveLength(1);
+    expect(cloud.calls[0]).toMatchObject({ mode: 'chat', base64Jpeg: 'QUJD', language: 'en-IN' });
+    cloud.answer('Narendra Modi is the Prime Minister of India.');
+    await s.flush();
+    expect(s.spoken[0]?.text).toBe('Narendra Modi is the Prime Minister of India.');
+    expect(s.answers[0]?.resolutionPath).toBe('GEMINI_VLM');
+  });
+
+  it('keeps chatting behind the privacy curtain without sending a frame', async () => {
+    const cloud = new DeferredCloud();
+    const s = setup({ cloud });
+    s.bridge.injectSimulated('Parda lagao');
+    await s.flush();
+    s.tick(1_000);
+    s.bridge.ingest('Tell me a joke', 'WISPR_FLOW_DESKTOP', 1);
+    await s.flush();
+    expect(cloud.calls).toHaveLength(1);
+    expect(cloud.calls[0]).toMatchObject({ mode: 'chat', base64Jpeg: '' });
+  });
+
+  it('says politely when a general question needs a cloud that is not there', async () => {
+    const s = setup({ cloud: null });
+    s.bridge.ingest('Tell me a joke', 'WISPR_FLOW_DESKTOP', 1);
+    await s.flush();
+    expect(s.spoken[0]?.text).toBe(
+      'Sorry, I need the online assistant for that question, and it is not available right now.',
+    );
   });
 
   it('tracks the last query language for emergency alerts', async () => {
