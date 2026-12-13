@@ -184,11 +184,11 @@ export function CameraViewport({
 
   return (
     <section aria-label="Camera view" className="dv-card relative rounded-[34px] p-[10px]">
-      {/* Screen: ~4:3 on phones; camera aspect on desktop, capped to the viewport height. */}
+      {/* Screen: the camera's own aspect (portrait on phones), capped to the viewport height. */}
       <div
         ref={areaRef}
         style={areaStyle}
-        className={`dv-screen dv-t relative isolate flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[26px] text-screen-text lg:aspect-[var(--dv-cam-aspect)] lg:max-h-[calc(100dvh-220px)] ${
+        className={`dv-screen dv-t relative isolate flex aspect-[var(--dv-cam-aspect)] max-h-[62dvh] w-full items-center justify-center overflow-hidden rounded-[26px] text-screen-text lg:max-h-[calc(100dvh-220px)] ${
           emergency
             ? 'shadow-[0_0_0_2px_#D71921,0_0_60px_rgba(215,25,33,.45)]'
             : 'shadow-[inset_0_2px_10px_rgba(0,0,0,.6)]'
