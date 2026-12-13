@@ -320,7 +320,8 @@ try {
   step('boot');
   // ── Boot ──
   const t0 = Date.now();
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  // The app sits behind the home page at #/app.
+  await page.goto(`${BASE}#/app`, { waitUntil: 'domcontentloaded' });
   await waitState('STATE_SILENT_IDLE', 90_000);
   const bootMs = Date.now() - t0;
   let detections = '';
