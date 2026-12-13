@@ -4,16 +4,16 @@
  */
 
 /**
- * Default model: the current stable Gemini Flash model id, per Google's Gemini API model
- * list (https://aistudio.google.com/docs/models, formerly ai.google.dev/gemini-api/docs/models;
- * checked 2026-12-08, where it is the newest Flash model marked "Stable"). Google retires
- * model versions regularly (gemini-1.5-flash is gone), so override it with GEMINI_MODEL
- * instead of editing code when this one is deprecated.
+ * Default model: Gemini 3.5 Flash-Lite. A spoken answer has to arrive inside
+ * UPSTREAM_TIMEOUT_MS (5 s). Measured 2026-12-13 with one camera frame and the real prompt,
+ * Flash-Lite answered in 1.4-3.4 s while gemini-3.8-flash took 15-19 s and always timed out.
+ * Google retires model versions regularly (gemini-1.5-flash is gone), so override it with
+ * GEMINI_MODEL instead of editing code when this one is deprecated.
  */
 export { DEFAULT_SARVAM_MODEL } from './tts.ts';
 import { DEFAULT_SARVAM_MODEL } from './tts.ts';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 export interface ServerConfig {
   /** Undefined when GEMINI_API_KEY is unset: /api/inspect then answers 503 NOT_CONFIGURED. */

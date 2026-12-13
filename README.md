@@ -76,15 +76,15 @@ curl http://localhost:8787/api/health     # {"status":"ok","configured":true,...
 `GEMINI_API_KEY` in `.env` next to `docker-compose.yml`; only `server` receives it, and nginx
 forwards `/api` to it.
 
-| Server variable         | Default                                          | Purpose                                                       |
-| ----------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
-| `GEMINI_API_KEY`        | (none)                                           | Gemini key. Without it `/api/inspect` answers 503             |
-| `GEMINI_MODEL`          | current stable Flash, see `server/src/config.ts` | Model id; change it when Google retires a version             |
-| `ALLOWED_ORIGINS`       | `http://localhost:5173,http://localhost:3000`    | CORS origins, needed only when app and proxy are cross-origin |
-| `RATE_LIMIT_PER_MINUTE` | `20`                                             | Requests per device (the `X-Device-Id` header) per minute     |
-| `UPSTREAM_TIMEOUT_MS`   | `5000`                                           | Gemini timeout                                                |
-| `PORT`                  | `8787`                                           | Listen port                                                   |
-| `TRUST_PROXY`           | off                                              | Use `X-Forwarded-For` for the per-IP limit (behind nginx)     |
+| Server variable         | Default                                               | Purpose                                                       |
+| ----------------------- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| `GEMINI_API_KEY`        | (none)                                                | Gemini key. Without it `/api/inspect` answers 503             |
+| `GEMINI_MODEL`          | `gemini-3.5-flash-lite` (fast enough for the 5 s cap) | Model id; change it when Google retires a version             |
+| `ALLOWED_ORIGINS`       | `http://localhost:5173,http://localhost:3000`         | CORS origins, needed only when app and proxy are cross-origin |
+| `RATE_LIMIT_PER_MINUTE` | `20`                                                  | Requests per device (the `X-Device-Id` header) per minute     |
+| `UPSTREAM_TIMEOUT_MS`   | `5000`                                                | Gemini timeout                                                |
+| `PORT`                  | `8787`                                                | Listen port                                                   |
+| `TRUST_PROXY`           | off                                                   | Use `X-Forwarded-For` for the per-IP limit (behind nginx)     |
 
 | Client variable     | Purpose                                                                                    |
 | ------------------- | ------------------------------------------------------------------------------------------ |
