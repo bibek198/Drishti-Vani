@@ -149,9 +149,9 @@ describe('MemorySystem', () => {
       at: s.tick(0),
     });
     expect(s.mem.followUp('left', 'hi-IN').text).toBe(
-      'Uske baayein glass ya cup hai, aapse chhe kadam.',
+      'Uske baayein glass ya cup hai, aapse ek kadam.',
     );
-    expect(s.mem.followUp('right', 'en-IN').text).toBe('To its right, laptop, six steps from you.');
+    expect(s.mem.followUp('right', 'en-IN').text).toBe('To its right, laptop, two steps from you.');
   });
 
   it('follow-up without a previous object asks what', () => {
@@ -194,7 +194,7 @@ describe('MemorySystem', () => {
       ['cup', { x: 0.1, confidence: 0.4 }],
     ]);
     expect(s.mem.sceneGraph()).toEqual([
-      { label: 'bottle', direction: 'right', distanceSteps: 6, lastSeenMsAgo: 0 },
+      { label: 'bottle', direction: 'right', distanceSteps: 2, lastSeenMsAgo: 0 },
     ]);
   });
 

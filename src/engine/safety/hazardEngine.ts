@@ -8,6 +8,7 @@ import type {
   LoomingVector,
 } from '../../contracts';
 import type { EgoMotionProvider, WalkingState } from '../sensors/egoMotion';
+import { distanceFromHeightM, estimateBoxDistanceM, frameSpans } from '../vision/cameraModel';
 import {
   DEPTH_HAZARD_KINDS,
   DEPTH_LABELS,
@@ -192,24 +193,19 @@ export function estimateLateralVelocity(window: readonly TrackSample[]): number 
   return leastSquares(window.map((s) => ({ tau: (s.t - newest.t) / 1000, v: s.xCenter }))).slope;
 }
 
-const deg = (d: number): number => (d * Math.PI) / 180;
-/** Frame width in metres at 1 m distance: 2·tan(HFOV/2). */
-const H_SPAN = 2 * Math.tan(deg(CFG.CAMERA_HFOV_DEG) / 2);
-/** Frame height in metres at 1 m distance: 2·tan(VFOV/2). */
-const V_SPAN = 2 * Math.tan(deg(CFG.CAMERA_VFOV_DEG) / 2);
-
-/** Monocular distance from box height and a per-class real height prior. */
+/**
+ * Monocular distance from box height and a per-class real height prior, for the current
+ * frame shape (see vision/cameraModel.ts).
+ */
 export function estimateDistanceM(label: string, heightRatio: number): number {
-  if (heightRatio <= 0) return Infinity;
-  const realHeight = CFG.OBJECT_HEIGHT_M[label] ?? CFG.DEFAULT_OBJECT_HEIGHT_M;
-  return realHeight / (V_SPAN * heightRatio);
+  return distanceFromHeightM(label, heightRatio);
 }
 
 /** Normalized half-width of the walking corridor at distance d (wider when closer). */
 export function corridorHalfWidth(distanceM: number): number {
   const raw =
     Number.isFinite(distanceM) && distanceM > 0
-      ? CFG.CORRIDOR_HALF_WIDTH_M / (distanceM * H_SPAN)
+      ? CFG.CORRIDOR_HALF_WIDTH_M / (distanceM * frameSpans().h)
       : 0;
   return Math.min(CFG.CORRIDOR_MAX_HALF_WIDTH, Math.max(CFG.CORRIDOR_MIN_HALF_WIDTH, raw));
 }
@@ -319,7 +315,7 @@ export function assessTrack(
   const d = Number.isFinite(distanceM) ? distanceM : 0;
   const egoFlow = d > 0 ? ((newest.xCenter - 0.5) * v) / d : 0;
   const vxWorldImg = estimateLateralVelocity(window) - egoFlow;
-  const lateralSpeedMps = vxWorldImg * d * H_SPAN;
+  const lateralSpeedMps = vxWorldImg * d * frameSpans().h;
 
   const movingCapable = group === 'VEHICLE' || group === 'ANIMAL';
   let lateralEntrySec: number | null = null;
@@ -664,7 +660,7 @@ export class HazardEngine {
         : record.spatial.sector === 'RIGHT'
           ? 'RIGHT'
           : 'AHEAD';
-    const distanceM = estimateDistanceM(record.label, record.bbox.height);
+    const distanceM = estimateBoxDistanceM(record.label, record.bbox);
     const assessment: FiringAssessment = {
       ...(base ?? {
         trackId: record.trackId,

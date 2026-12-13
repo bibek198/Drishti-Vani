@@ -1,4 +1,5 @@
 import { DRISHTI_CONFIG } from '../../config/constants';
+import { horizontalFovDeg } from '../vision/cameraModel';
 
 /** User-relative direction for speech. */
 export type RelativeDirection = 'left' | 'ahead' | 'right' | 'behind';
@@ -36,7 +37,7 @@ export function angleDelta(from: number, to: number): number {
 export function xCenterToBearing(
   xCenter: number,
   heading: number,
-  fovDeg: number = DRISHTI_CONFIG.MEMORY.HORIZONTAL_FOV_DEG,
+  fovDeg: number = horizontalFovDeg(),
 ): number {
   return normalizeDeg(heading + (xCenter - 0.5) * fovDeg);
 }

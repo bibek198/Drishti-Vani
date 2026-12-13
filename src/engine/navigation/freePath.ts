@@ -1,6 +1,6 @@
-import { DRISHTI_CONFIG } from '../../config/constants';
 import type { DetectedObjectRecord } from '../../contracts';
-import { corridorHalfWidth, estimateDistanceM } from '../safety/hazardEngine';
+import { corridorHalfWidth } from '../safety/hazardEngine';
+import { estimateBoxDistanceM, horizontalFovDeg } from '../vision/cameraModel';
 
 /**
  * Clear-path finder for guide mode. Splits the camera view into vertical columns, marks each
@@ -81,7 +81,7 @@ function obstacleDistance(record: DetectedObjectRecord, measured?: BoxDistance |
   const m = measured?.(record) ?? null;
   return m !== null && Number.isFinite(m) && m > 0
     ? m
-    : estimateDistanceM(record.label, record.bbox.height);
+    : estimateBoxDistanceM(record.label, record.bbox);
 }
 
 /**
@@ -194,7 +194,7 @@ export function findFreePath(
       aheadLabel = o.label;
     }
   }
-  const fovDeg = DRISHTI_CONFIG.EMERGENCY.CAMERA_HFOV_DEG;
+  const fovDeg = horizontalFovDeg();
   const result = (state: PathState, x: number): FreePath => {
     const steer = Math.max(-1, Math.min(1, (x - 0.5) * 2));
     return { state, steer, steerDeg: (x - 0.5) * fovDeg, aheadM, aheadLabel, columns };

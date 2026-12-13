@@ -179,9 +179,9 @@ describe('QueryEngine + memory', () => {
       ['bottle', { x: 0.5 }],
       ['cup', { x: 0.2 }],
     ]);
-    expect(await s.say('Bottle kahan hai?')).toBe('Bottle aapke saamne, chhe kadam par hai.');
+    expect(await s.say('Bottle kahan hai?')).toBe('Bottle aapke saamne, do kadam par hai.');
     expect(await s.say('aur uske left mein')).toBe(
-      'Uske baayein glass ya cup hai, aapse chhe kadam.',
+      'Uske baayein glass ya cup hai, aapse ek kadam.',
     );
   });
 
