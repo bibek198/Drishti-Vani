@@ -16,6 +16,8 @@
  *   E2E_PORT      preview port (default 4173)
  *   E2E_CPU_THROTTLE  slow the page's CPU by this factor (e.g. 4) to mimic CI runners locally
  *   E2E_SOFTWARE_GL=1 render WebGL in software (SwiftShader), as GPU-less CI runners do
+ *   E2E_ADVISORY  comma-separated check ids that are reported but do not fail the run
+ *                 (CI sets AC2,LAT: GPU-less runners detect at ~1–2 FPS; run them locally)
  *   DRISHTI_BASE_PATH  serve and test under a subpath, as on GitHub Pages
  */
 import { spawn, execSync } from 'node:child_process';
@@ -62,13 +64,23 @@ let currentStep = 'startup';
 const step = (name) => {
   currentStep = name;
 };
+const ADVISORY = new Set(
+  (process.env.E2E_ADVISORY ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+);
+
 function record(id, name, pass, detail) {
-  results.push({ id, name, pass, detail });
-  console.log(`${pass ? 'PASS' : 'FAIL'}  ${id.padEnd(6)} ${name} — ${detail}`);
+  const advisory = ADVISORY.has(id);
+  results.push({ id, name, pass, detail, advisory });
+  const tag = pass ? 'PASS' : advisory ? 'WARN' : 'FAIL';
+  console.log(`${tag}  ${id.padEnd(6)} ${name} — ${detail}${advisory ? ' [advisory]' : ''}`);
   if (!pass && process.env.GITHUB_ACTIONS) {
     // Annotations are visible on the public run page without log access.
     const esc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-    console.log(`::error title=${esc(`${id} ${name}`)}::${esc(detail)}`);
+    const level = advisory ? 'warning' : 'error';
+    console.log(`::${level} title=${esc(`${id} ${name}`)}::${esc(detail)}`);
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -754,7 +766,13 @@ try {
   preview.kill();
 }
 
-const failed = results.filter((r) => !r.pass);
+const failed = results.filter((r) => !r.pass && !r.advisory);
+const warned = results.filter((r) => !r.pass && r.advisory);
 writeFileSync(join(ARTIFACTS, 'report.json'), JSON.stringify(results, null, 2));
-console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+console.log(
+  `\n${results.length - failed.length - warned.length}/${results.length} checks passed` +
+    (warned.length
+      ? `, ${warned.length} advisory warning(s): ${warned.map((r) => r.id).join(', ')}`
+      : ''),
+);
 process.exit(failed.length === 0 ? 0 : 1);
