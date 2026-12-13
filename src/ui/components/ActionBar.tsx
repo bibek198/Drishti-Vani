@@ -36,6 +36,7 @@ export function ActionBar({
 
   let askLabel = 'ASK';
   if (speaking) askLabel = 'TAP TO INTERRUPT';
+  else if (listening && mic.mode === 'wispr-tap') askLabel = 'LISTENING · TAP TO SEND';
   else if (listening)
     askLabel = speechEngine === 'WISPR_FLOW_MOBILE' ? 'SPEAK VIA BUBBLE' : 'HOLD WISPR KEY';
 

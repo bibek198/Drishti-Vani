@@ -7,7 +7,8 @@ speaks **only** when asked a question (≤ 20 words, in the language of the ques
 hazard is about to reach you: a DANGER double pulse at 1 kHz (or a softer CAUTION tone),
 panned toward the hazard, plus an alert of at most 5 words.
 
-- **Voice in:** Wispr Flow only (desktop hotkey or the mobile bubble), plus the evaluator test
+- **Voice in:** Wispr Flow only: the desktop hotkey, one-tap Wispr Flow on phones (Wispr Flow
+  API through the proxy, `WISPR_API_KEY`), or the Wispr Flow keyboard / bubble, plus the evaluator test
   bench. There is no other speech recognition. Both go through one acoustic gate.
 - **Voice out:** natural Sarvam Bulbul voices through the proxy (`SARVAM_API_KEY`, Settings →
   Reply voice), or the device voice. Hazard alerts never wait on the network.
@@ -128,8 +129,11 @@ needs no npm dependencies; Node 24 runs its TypeScript directly. Tests: `npx vit
 
 1. Press **Ask** (phone bottom bar), **Alt+A**, or an earbud button. You hear a short blip and
    "Wispr Flow hotkey dabakar boliye" (desktop) or "Wispr Flow bubble se boliye" (phone).
-2. **Desktop:** hold your Wispr Flow hotkey and speak. **Phone:** speak through the Wispr Flow
-   bubble. Wispr Flow types into the Ask field and the app answers (labelled **via Wispr Flow**).
+2. **Desktop:** hold your Wispr Flow hotkey and speak. **Phone with `WISPR_API_KEY` on the
+   server (one-tap):** after the blip just speak; the question is sent by itself about a second
+   after you stop (tap Ask again to send at once). The audio goes through the proxy to the Wispr
+   Flow API; no keyboard opens and nothing is stored. **Phone without the key:** speak through
+   the Wispr Flow keyboard or bubble; the keyboard closes after each question. Wispr Flow types into the Ask field and the app answers (labelled **via Wispr Flow**).
    In the Android app the volume triple-press does all of this, including tapping the bubble.
 3. A sighted helper can also type into the Ask field and press Enter.
 

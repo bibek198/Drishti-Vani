@@ -3,6 +3,7 @@ import type { ServerConfig } from './config.ts';
 import { callGemini } from './gemini.ts';
 import { RateLimiter } from './rateLimit.ts';
 import { callSarvamTts, validateTtsBody } from './tts.ts';
+import { callWisprTranscribe, validateTranscribeBody, warmUpWispr } from './wispr.ts';
 import {
   isStructuredMode,
   parseModelJson,
@@ -242,6 +243,90 @@ export function createApp(
     }
   }
 
+  /** Device id + per-device / per-IP limits shared by the voice endpoints. */
+  function voiceGate(
+    req: IncomingMessage,
+    res: ServerResponse,
+    cors: Record<string, string>,
+    prefix: string,
+  ): 'OK' | 'RATE_LIMITED' {
+    const contentType = req.headers['content-type'] ?? '';
+    if (!contentType.toLowerCase().startsWith('application/json'))
+      throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json');
+    const deviceHeader = req.headers['x-device-id'];
+    const deviceId = Array.isArray(deviceHeader) ? deviceHeader[0] : deviceHeader;
+    if (!deviceId || !DEVICE_ID.test(deviceId))
+      throw new HttpError(400, 'INVALID_DEVICE_ID', 'X-Device-Id header is missing or invalid');
+    const retryAfter =
+      ttsLimiter.hit(`${prefix}:${deviceId}`) ||
+      ipLimiter.hit(`i:${clientIp(req, config.trustProxy)}`);
+    if (retryAfter > 0) {
+      req.resume();
+      sendJson(
+        res,
+        429,
+        { error: { code: 'RATE_LIMITED', message: 'too many requests' } },
+        { ...cors, 'Retry-After': String(retryAfter) },
+      );
+      return 'RATE_LIMITED';
+    }
+    return 'OK';
+  }
+
+  /**
+   * POST /api/transcribe: { audio: base64 16 kHz WAV, language? } → { text } from Wispr Flow.
+   * POST /api/transcribe/warmup: opens the Wispr connection when the user taps Ask.
+   * Audio and text are never logged.
+   */
+  async function transcribe(
+    req: IncomingMessage,
+    res: ServerResponse,
+    cors: Record<string, string>,
+    warmup: boolean,
+  ) {
+    if (voiceGate(req, res, cors, warmup ? 'ww' : 'w') === 'RATE_LIMITED') return 'RATE_LIMITED';
+    if (!config.wisprApiKey) {
+      req.resume();
+      throw new HttpError(503, 'NOT_CONFIGURED', 'WISPR_API_KEY is not set on the server');
+    }
+    const options = {
+      apiKey: config.wisprApiKey,
+      timeoutMs: config.wisprTimeoutMs,
+      fetchImpl: deps.fetchImpl,
+    };
+    if (warmup) {
+      req.resume();
+      const warmed = await warmUpWispr(options);
+      sendJson(res, 200, { warmed }, cors);
+      return 'OK';
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(await readBody(req, 1_600_000));
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(400, 'BAD_REQUEST', 'body is not valid JSON');
+    }
+    const parsed = validateTranscribeBody(body);
+    if (!parsed.ok) throw new HttpError(400, 'BAD_REQUEST', parsed.message);
+    const aborted = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) aborted.abort();
+    });
+    const result = await callWisprTranscribe(parsed.value, options, aborted.signal);
+    if (result.ok) {
+      sendJson(res, 200, { text: result.text, language: result.detectedLanguage }, cors);
+      return 'OK';
+    }
+    if (result.kind === 'timeout')
+      throw new HttpError(504, 'UPSTREAM_TIMEOUT', 'Wispr did not answer in time');
+    if (result.kind === 'auth') {
+      log(`[transcribe] Wispr HTTP ${result.status ?? '?'}: check WISPR_API_KEY`);
+      throw new HttpError(502, 'UPSTREAM_AUTH', 'Wispr rejected the key');
+    }
+    throw new HttpError(502, 'UPSTREAM_ERROR', 'Wispr is unavailable');
+  }
+
   /** POST /api/tts: { text, language } → audio/wav from Sarvam. Text is never logged. */
   async function tts(req: IncomingMessage, res: ServerResponse, cors: Record<string, string>) {
     const contentType = req.headers['content-type'] ?? '';
@@ -339,9 +424,34 @@ export function createApp(
           configured: Boolean(config.apiKey),
           model: config.model,
           tts: Boolean(config.sarvamApiKey),
+          wispr: Boolean(config.wisprApiKey),
         },
         cors,
       );
+      return;
+    }
+
+    if (path === '/api/transcribe' || path === '/api/transcribe/warmup') {
+      if (req.method !== 'POST') {
+        req.resume();
+        sendJson(
+          res,
+          405,
+          { error: { code: 'METHOD_NOT_ALLOWED', message: 'use POST' } },
+          { ...cors, Allow: 'POST, OPTIONS' },
+        );
+        return;
+      }
+      transcribe(req, res, cors, path === '/api/transcribe/warmup')
+        .then(finish)
+        .catch((err: unknown) => {
+          const e =
+            err instanceof HttpError ? err : new HttpError(500, 'UPSTREAM_ERROR', 'internal error');
+          if (!res.headersSent) {
+            sendJson(res, e.status, { error: { code: e.code, message: e.message } }, cors);
+          }
+          finish(e.code);
+        });
       return;
     }
 

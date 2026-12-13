@@ -26,7 +26,11 @@ export interface SpeechIngestionBridgeOptions {
 }
 
 export interface WisprInputOptions {
-  /** Keep the dictation field focused so Wispr Flow always types into it. */
+  /**
+   * Keep the dictation field focused so Wispr Flow always types into it. Default: on for mouse
+   * devices (desktop hotkey), off for touch devices, where a focused field keeps the on-screen
+   * keyboard open; there the field is released after each question instead.
+   */
   keepFocus?: boolean;
   /** Idle time after the last keystroke/paste before the text is committed. */
   idleCommitMs?: number;
@@ -38,6 +42,11 @@ export interface WisprInputOptions {
 const DUPLICATE_WINDOW_MS = 800;
 /** Default idle window for Wispr Flow text bursts. */
 const WISPR_IDLE_COMMIT_MS = 450;
+
+/** Phones and tablets: the primary pointer is a finger (on-screen keyboard). */
+function isTouchDevice(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+}
 /** Wispr Flow does not report confidence; its text is treated as fully confident. */
 const WISPR_CONFIDENCE = 1.0;
 
@@ -157,7 +166,7 @@ export class SpeechIngestionBridge implements MicrophoneController {
     element: HTMLInputElement | HTMLTextAreaElement,
     options: WisprInputOptions = {},
   ): () => void {
-    const keepFocus = options.keepFocus ?? true;
+    const keepFocus = options.keepFocus ?? !isTouchDevice();
     const idleCommitMs = options.idleCommitMs ?? WISPR_IDLE_COMMIT_MS;
     const source = options.source ?? 'WISPR_FLOW_DESKTOP';
     let idleTimer: number | null = null;
@@ -179,6 +188,8 @@ export class SpeechIngestionBridge implements MicrophoneController {
       dictated = false;
       this.bus.emit('speech:interim', { transcript: '', source });
       if (text !== '') this.ingest(text, source, WISPR_CONFIDENCE, undefined, method);
+      // Touch devices: let go of the field so the on-screen keyboard closes after the question.
+      if (!keepFocus && text !== '' && document.activeElement === element) element.blur();
     };
     const onInput = (event: Event): void => {
       if (isDictationBurst(event)) dictated = true;
@@ -267,6 +278,17 @@ export class SpeechIngestionBridge implements MicrophoneController {
   dispose(): void {
     this.field = null;
     this.setFocused(false);
+  }
+
+  /** One-tap Wispr Flow recording started / ended (drives the mic indicator). */
+  reportListening(listening: boolean): void {
+    this.focused = false;
+    this.options.onListeningChange?.(listening);
+    this.bus.emit('mic:status', {
+      mode: listening ? 'wispr-tap' : 'off',
+      listening,
+      error: null,
+    });
   }
 
   private setFocused(focused: boolean): void {
