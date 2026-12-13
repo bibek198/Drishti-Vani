@@ -126,8 +126,9 @@
   --radius-pill: 999px;
 
   --font-sans:
-    'Space Grotesk', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, -apple-system,
-    'Segoe UI', Roboto, sans-serif;
+    'Space Grotesk', 'Noto Sans Devanagari', 'Noto Sans Gujarati', 'Noto Sans Tamil',
+    'Noto Sans Telugu', 'Noto Sans Bengali', 'Noto Sans Kannada', 'Noto Sans Malayalam',
+    'Noto Sans Gurmukhi', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --font-dot: 'Doto', 'Space Mono', ui-monospace, monospace;
 
@@ -254,6 +255,23 @@ body {
 .dv-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--dv-line-strong) transparent;
+}
+
+/* Home page: buttons sink into the surface while pressed. */
+.dv-press:active {
+  transform: translateY(2px) scale(0.99);
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.35) !important;
+}
+/* Dark bands: a light focus ring, so keyboard focus stays visible on #0E0E0E. */
+.dv-dark {
+  --dv-focus: var(--dv-screen-text);
+}
+/* A sideways-scrolling row (phone sample questions) without a visible scrollbar. */
+.dv-noscroll {
+  scrollbar-width: none;
+}
+.dv-noscroll::-webkit-scrollbar {
+  display: none;
 }
 
 /* High contrast: replace soft shadows with solid outlines. */
