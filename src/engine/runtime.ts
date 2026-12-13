@@ -28,6 +28,7 @@ import { HazardEngine } from './safety/hazardEngine';
 import { egoMotion } from './sensors/egoMotion';
 import { MediaSessionTrigger } from './triggers/mediaSessionTrigger';
 import { DeviceHeadingSource } from './sensors/heading';
+import { EmergencyToneGenerator } from './audio/toneGenerator';
 import { CameraController, CameraError, type CameraErrorCode } from './vision/camera';
 import { DepthEstimator } from './vision/depth/depthEstimator';
 import { isDepthSensingEnabled, subscribeDepthPreference } from './vision/depth/depthSettings';
@@ -38,6 +39,7 @@ import {
   type LoadedDetector,
 } from './vision/detector';
 import { probeYoloModel, readDetectorPreference, selectDetector } from './vision/detectorSelection';
+import { GuideController } from './navigation/guideController';
 import { setActiveDetectorLabels } from './vision/labels';
 import { LuminanceSampler } from './vision/luminance';
 import { SpatialRingBuffer } from './vision/spatialBuffer';
@@ -154,6 +156,8 @@ export class DrishtiRuntime {
   readonly audio: AudioPipeline;
   /** v2 memory: L1 working, L2 place, L3 encrypted long-term, conversation. */
   readonly memory: MemorySystem;
+  /** Guide mode: continuous panned ticks toward the free path or a target (opt-in). */
+  readonly guide: GuideController;
 
   private readonly opts: DrishtiRuntimeOptions;
   private readonly camera = new CameraController();
@@ -162,6 +166,10 @@ export class DrishtiRuntime {
   private readonly voice: CloudVoice;
   private readonly emergency: EmergencyCalloutSystem;
   private readonly query: QueryEngine;
+  /** Shared by memory (where things are) and guide mode (target beacon bearing). */
+  private readonly heading = new DeviceHeadingSource();
+  /** Guide ticks use their own Web Audio voice so hazard earcons can still cut in. */
+  private readonly guideTone = new EmergencyToneGenerator();
   private readonly unsubscribers: Array<() => void> = [];
   // Screen-off survival: keeps the screen awake and revives camera/audio/vision on return.
   private readonly wakeLock = new ScreenWakeLock({
@@ -200,7 +208,7 @@ export class DrishtiRuntime {
     this.buffer = new SpatialRingBuffer();
     this.gemini = createGeminiClientFromEnv();
     this.memory = new MemorySystem({
-      heading: new DeviceHeadingSource(),
+      heading: this.heading,
       geo: new BrowserGeoSource(),
       storage: createDefaultMemoryStorage(),
     });
@@ -229,6 +237,15 @@ export class DrishtiRuntime {
     this.audio.mutex.setVoice(this.voice);
     void this.voice.loadCache();
 
+    this.guide = new GuideController({
+      bus: this.bus,
+      player: this.guideTone,
+      heading: this.heading,
+      speak: (text, language) => {
+        void this.audio.mutex.speak(text, language);
+      },
+    });
+
     this.query = new QueryEngine({
       bus: this.bus,
       memory: this.buffer,
@@ -246,6 +263,7 @@ export class DrishtiRuntime {
         this.setCurtain(enabled);
       },
       memorySystem: this.memory,
+      guide: this.guide,
     });
 
     this.emergency = new EmergencyCalloutSystem({
@@ -386,6 +404,7 @@ export class DrishtiRuntime {
     if (this.audioUnlocked) return;
     this.audioUnlocked = true;
     void this.audio.tone.unlock();
+    void this.guideTone.unlock();
     // iOS 13+ only delivers devicemotion after a permission prompt from a user gesture.
     void egoMotion.requestPermission().then((granted) => {
       if (granted) egoMotion.attach();
@@ -397,6 +416,17 @@ export class DrishtiRuntime {
       speechSynthesis.speak(new SpeechSynthesisUtterance(''));
     }
     this.opts.onStatus({ type: 'audio-unlocked' });
+  }
+
+  /** Guide button: starts free guiding in the user's language (inside a user gesture). */
+  startGuide(): void {
+    this.unlockAudio();
+    if (this.curtain) return;
+    this.guide.start(this.query.getLastQueryLanguage() ?? this.voiceLanguage);
+  }
+
+  stopGuide(): void {
+    this.guide.stop();
   }
 
   setSpeechMode(mode: SpeechMode): void {
@@ -496,6 +526,8 @@ export class DrishtiRuntime {
       u();
     });
     this.query.stop();
+    this.guide.dispose();
+    void this.guideTone.dispose();
     this.emergency.stop();
     egoMotion.detach();
     this.memory.stop();
