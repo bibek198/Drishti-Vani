@@ -43,7 +43,8 @@ panned toward the hazard, plus an alert of at most 5 words.
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. No `.env` file or API key is needed. Camera and microphone
+Open **http://localhost:3000**: the home page comes first (tap once to get past the intro), and
+**Open the app** opens the app at `#/app` (the camera starts only then). No `.env` file or API key is needed. Camera and microphone
 work because `localhost` is a secure context; allow both when Chrome asks, then tap once to
 enable voice. Without a Gemini key, cloud questions (currency, medicine) answer with a short
 spoken "cloud unavailable". To enable them, see [Cloud inspection proxy](#cloud-inspection-proxy).
