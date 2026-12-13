@@ -1,9 +1,10 @@
 import type { LanguageTag } from '../../contracts';
-import { enforceWordLimit } from '../audio/brevity';
+import { countWords, enforceWordLimit } from '../audio/brevity';
 import { usesNativeScriptPhrases } from '../audio/language';
 import { nativeStepsPhrase } from '../audio/phraseKit';
 import { spokenLabel } from '../vision/labels';
 import type { RelativeDirection } from '../sensors/heading';
+import type { RelationKind } from './relations';
 import type { RoomType } from './roomInference';
 import type { FollowUpDirection } from './types';
 
@@ -1265,4 +1266,82 @@ export function composeNoFollowUpSubject(language: Lang): string {
     'en-IN': 'Next to what? Please ask about an object first.',
   };
   return finalize(t[language]);
+}
+
+// ───────────────────────────── connected memory (v2.1) ─────────────────────────────
+
+/** "sofa ke paas" / "sofa ni paase" / "next to the sofa"; '' for languages without it. */
+export function composeNearPhrase(
+  anchorName: string,
+  relation: RelationKind,
+  language: Lang,
+): string {
+  if (language !== 'hi-IN' && language !== 'gu-IN' && language !== 'en-IN') return '';
+  const t: RomanPerLang<Record<RelationKind, string>> = {
+    'hi-IN': {
+      on: `${anchorName} ke upar`,
+      'next-to': `${anchorName} ke paas`,
+      'left-of': `${anchorName} ke baayein`,
+      'right-of': `${anchorName} ke daayein`,
+    },
+    'gu-IN': {
+      on: `${anchorName} upar`,
+      'next-to': `${anchorName} ni paase`,
+      'left-of': `${anchorName} ni dabi baju`,
+      'right-of': `${anchorName} ni jamni baju`,
+    },
+    'en-IN': {
+      on: `on the ${anchorName}`,
+      'next-to': `next to the ${anchorName}`,
+      'left-of': `left of the ${anchorName}`,
+      'right-of': `right of the ${anchorName}`,
+    },
+  };
+  return t[language][relation];
+}
+
+/**
+ * Adds where an object is relative to an anchor ("Woh sofa ke paas tha.") to a find answer,
+ * within the 20-word limit. `near` comes from composeNearPhrase; '' leaves `text` unchanged.
+ */
+export function withNear(text: string, near: string, past: boolean, language: Lang): string {
+  if (near === '' || text === '') return text;
+  const r = roman(language);
+  const t: RomanPerLang<string> = past
+    ? { 'hi-IN': `Woh ${near} tha.`, 'gu-IN': `Te ${near} hatu.`, 'en-IN': `It was ${near}.` }
+    : { 'hi-IN': `Woh ${near} hai.`, 'gu-IN': `Te ${near} che.`, 'en-IN': `It is ${near}.` };
+  const combined = `${text} ${t[r]}`;
+  return countWords(combined) <= 20 ? finalize(combined) : text;
+}
+
+/** One remembered thing for the spoken summary: its name and where, already localized. */
+export interface MemorySummaryItem {
+  name: string;
+  where: string;
+}
+
+/** "kya yaad hai?" → "Mujhe yaad hai: chashma table ke upar, bottle aapke daayein." */
+export function composeMemorySummary(items: readonly MemorySummaryItem[], language: Lang): string {
+  const r = roman(language);
+  if (items.length === 0) {
+    const none: RomanPerLang<string> = {
+      'hi-IN': 'Abhi mujhe kuch yaad nahi hai.',
+      'gu-IN': 'Atyare mane kai yaad nathi.',
+      'en-IN': 'I do not remember anything yet.',
+    };
+    return finalize(none[r]);
+  }
+  const lead: RomanPerLang<string> = {
+    'hi-IN': 'Mujhe yaad hai:',
+    'gu-IN': 'Mane yaad che:',
+    'en-IN': 'I remember:',
+  };
+  const parts: string[] = [];
+  for (const item of items.slice(0, 4)) {
+    const part = item.where === '' ? item.name : `${item.name} ${item.where}`;
+    const next = `${lead[r]} ${[...parts, part].join(', ')}.`;
+    if (countWords(next) > 20) break;
+    parts.push(part);
+  }
+  return finalize(`${lead[r]} ${parts.join(', ')}.`);
 }

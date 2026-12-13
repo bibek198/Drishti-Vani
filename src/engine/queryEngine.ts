@@ -687,6 +687,10 @@ export class QueryEngine {
         const a = mem.namePlace(m.name ?? '', lang);
         return { response: a.text, path };
       }
+      case 'RECALL_SUMMARY': {
+        const a = mem.summary(lang);
+        return { response: a.text, path };
+      }
       case 'FORGET_ALL':
         this.pendingForget = { placeId: null, placeName: null, at: this.now() };
         return { response: composeForgetConfirm(null, lang), path };

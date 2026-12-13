@@ -11,6 +11,10 @@ import { cleanTranscript, detectLanguage } from './language';
 const route = (raw: string) => resolveMemoryIntent(cleanTranscript(raw));
 
 const CASES: Array<[string, MemoryIntent | null]> = [
+  ['Kya yaad hai?', { kind: 'RECALL_SUMMARY' }],
+  ['Tumhe kya kya yaad hai?', { kind: 'RECALL_SUMMARY' }],
+  ['What do you remember?', { kind: 'RECALL_SUMMARY' }],
+  ['Shu yaad che?', { kind: 'RECALL_SUMMARY' }],
   // where am I
   ['Main kahan hoon?', { kind: 'WHERE_AM_I' }],
   ['मैं कहाँ हूँ', { kind: 'WHERE_AM_I' }],

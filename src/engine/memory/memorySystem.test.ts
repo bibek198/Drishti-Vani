@@ -99,7 +99,9 @@ describe('MemorySystem', () => {
     ]);
     s.mem.place.clear(); // left the kitchen; L2 gone
     s.setClock(new Date(2026, 11, 8, 10, 0).getTime());
-    expect(s.mem.find('phone', 'hi-IN')?.text).toBe('Phone kitchen mein tha, kal shaam 7 baje.');
+    expect(s.mem.find('phone', 'hi-IN')?.text).toBe(
+      'Phone kitchen mein tha, kal shaam 7 baje. Woh fridge ke daayein tha.',
+    );
     expect(s.mem.find('umbrella', 'hi-IN')).toBeNull();
   });
 
@@ -123,7 +125,7 @@ describe('MemorySystem', () => {
     s.tick(5 * 60_000);
     s.mem.place.clear();
     expect(taught && s.mem.findTaught(taught, 'hi-IN').text).toBe(
-      'Dawai ka dabba kitchen mein tha, 5 minute pehle.',
+      'Dawai ka dabba kitchen mein tha, 5 minute pehle. Woh fridge ke daayein tha.',
     );
   });
 
