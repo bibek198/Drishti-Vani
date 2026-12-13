@@ -38,6 +38,10 @@ export interface ServerConfig {
   sarvamModel: string;
   /** Optional Sarvam voice name (SARVAM_TTS_SPEAKER); the model default when unset. */
   sarvamSpeaker: string | undefined;
+  /** Wispr Flow API key for /api/transcribe (one-tap voice); undefined → 503, the app keeps the Wispr keyboard. */
+  wisprApiKey: string | undefined;
+  /** Upstream timeout for Wispr transcription (longer audio than a TTS reply). */
+  wisprTimeoutMs: number;
   /** TTS requests per device per rolling minute. */
   ttsRateLimitPerMinute: number;
   /** Trust X-Forwarded-For for the client IP (set when running behind nginx or a load balancer). */
@@ -73,6 +77,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sarvamApiKey: nonEmpty(env.SARVAM_API_KEY),
     sarvamModel: nonEmpty(env.SARVAM_TTS_MODEL) ?? DEFAULT_SARVAM_MODEL,
     sarvamSpeaker: nonEmpty(env.SARVAM_TTS_SPEAKER),
+    wisprApiKey: nonEmpty(env.WISPR_API_KEY),
+    wisprTimeoutMs: intFrom(env.WISPR_TIMEOUT_MS, 8000),
     ttsRateLimitPerMinute: intFrom(env.TTS_RATE_LIMIT_PER_MINUTE, 60),
     trustProxy: ['1', 'true', 'yes'].includes((env.TRUST_PROXY ?? '').trim().toLowerCase()),
   };
