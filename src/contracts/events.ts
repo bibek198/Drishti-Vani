@@ -41,8 +41,11 @@ export interface DrishtiEventMap {
   'mic:status': MicStatus;
 }
 
-/** 'wispr': the dictation field is focused and ready for Wispr Flow; 'off' otherwise. */
-export type MicMode = 'off' | 'wispr';
+/**
+ * 'wispr': the dictation field is focused and ready for Wispr Flow; 'wispr-tap': one-tap
+ * Wispr Flow is recording a question (phones); 'off' otherwise.
+ */
+export type MicMode = 'off' | 'wispr' | 'wispr-tap';
 
 export interface MicStatus {
   mode: MicMode;

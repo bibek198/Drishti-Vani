@@ -38,3 +38,23 @@ export function wisprCue(
 export function wisprNotReady(language: LanguageTag): { text: string; language: LanguageTag } {
   return pickPhraseWithLanguage(NOT_READY, language);
 }
+
+/** One-tap Wispr Flow: nothing was heard, or Wispr could not be reached. */
+const NOT_HEARD: Partial<Record<LanguageTag, string>> = {
+  'hi-IN': 'Sunai nahi diya. Ask dabakar phir boliye.',
+  'gu-IN': 'Sambhalayu nahi. Ask dabavi ne fari bolo.',
+  'en-IN': 'I did not hear that. Tap Ask and speak again.',
+};
+const UNREACHABLE: Partial<Record<LanguageTag, string>> = {
+  'hi-IN': 'Wispr Flow se jud nahi paaya. Phir koshish kariye.',
+  'gu-IN': 'Wispr Flow sathe judayu nahi. Fari prayatna karo.',
+  'en-IN': 'Could not reach Wispr Flow. Please try again.',
+};
+
+export function wisprNotHeard(language: LanguageTag): { text: string; language: LanguageTag } {
+  return pickPhraseWithLanguage(NOT_HEARD, language);
+}
+
+export function wisprUnreachable(language: LanguageTag): { text: string; language: LanguageTag } {
+  return pickPhraseWithLanguage(UNREACHABLE, language);
+}

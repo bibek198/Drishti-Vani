@@ -8,7 +8,8 @@ import { isThreatClass } from '../config/constants';
 import { createAudioPipeline, type AudioPipeline } from './audio/audioPipeline';
 import { CloudVoice, createCacheStorageClipStore } from './audio/cloudVoice';
 import { getVoicePreference } from './audio/voiceSettings';
-import { wisprCue, wisprNotReady } from './audio/wisprCue';
+import { wisprCue, wisprNotHeard, wisprNotReady, wisprUnreachable } from './audio/wisprCue';
+import { OneShotCapture, WisprTranscriber } from './audio/wisprVoice';
 import {
   createGeminiClientFromEnv,
   getOrCreateDeviceId,
@@ -33,6 +34,7 @@ import { CameraController, CameraError, type CameraErrorCode } from './vision/ca
 import { DepthEstimator, exclusionBoxes } from './vision/depth/depthEstimator';
 import {
   getDepthPreference,
+  isTouchPhone,
   isDepthSensingEnabled,
   subscribeDepthPreference,
 } from './vision/depth/depthSettings';
@@ -104,6 +106,8 @@ function hasLocalVoice(language: LanguageTag): boolean {
 
 /** Soft single blip for Ask: unlike the hazard earcons (1 kHz, pulsed). */
 const ASK_EARCON = { frequencyHz: 660, durationMs: 90, pulses: 1 } as const;
+/** One-tap Wispr: recording ended, the question is on its way. */
+const SENT_EARCON = { frequencyHz: 440, durationMs: 70, pulses: 1 } as const;
 
 const CAMERA_DENIED_TEXT = 'Camera permission nahi mili. Please settings check karein.';
 
@@ -185,6 +189,9 @@ export class DrishtiRuntime {
   private readonly heading = new DeviceHeadingSource();
   /** Guide ticks use their own Web Audio voice so hazard earcons can still cut in. */
   private readonly guideTone = new EmergencyToneGenerator();
+  /** One-tap Wispr Flow on phones (needs WISPR_API_KEY on the server). */
+  private readonly wispr: WisprTranscriber;
+  private readonly capture = new OneShotCapture();
   private readonly unsubscribers: Array<() => void> = [];
   // Screen-off survival: keeps the screen awake and revives camera/audio/vision on return.
   private readonly wakeLock = new ScreenWakeLock({
@@ -255,6 +262,12 @@ export class DrishtiRuntime {
       preferNatural: () => getVoicePreference() === 'natural',
     });
     this.audio.mutex.setVoice(this.voice);
+    const apiBase = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
+    this.wispr = new WisprTranscriber({
+      baseUrl: apiBase ?? '',
+      getDeviceId: () => getOrCreateDeviceId(),
+    });
+    if (apiBase !== null && isTouchPhone()) void this.wispr.isAvailable();
     void this.voice.loadCache();
 
     this.guide = new GuideController({
@@ -582,6 +595,68 @@ export class DrishtiRuntime {
   ask(): boolean {
     this.unlockAudio();
     this.audio.mutex.bargeIn();
+    // Second tap while listening: send now.
+    if (this.capture.active) {
+      this.capture.finishNow();
+      return true;
+    }
+    if (this.canAskOneTap()) {
+      void this.askOneTap();
+      return true;
+    }
+    return this.askWithDictationField();
+  }
+
+  /** Phones with the Wispr Flow API on the server: tap, speak, sent on silence. */
+  private canAskOneTap(): boolean {
+    return isTouchPhone() && OneShotCapture.isSupported() && this.wispr.isKnownAvailable();
+  }
+
+  private async askOneTap(): Promise<void> {
+    const language = this.query.getLastQueryLanguage() ?? this.voiceLanguage;
+    this.wispr.warmUp();
+    triggerHaptic('QUERY_CAPTURED');
+    await this.audio.tone.play(ASK_EARCON).catch(() => undefined);
+    // Let the earcon fade so it is not recorded as speech.
+    await new Promise((r) => setTimeout(r, 120));
+    this.audio.ingestion.reportListening(true);
+    const outcome = await this.capture.record();
+    this.audio.ingestion.reportListening(false);
+    if (this.isDisposed()) return;
+    if (outcome.kind === 'CANCELLED') return;
+    if (outcome.kind === 'MIC_ERROR') {
+      console.warn('[Runtime] one-tap Wispr: microphone', outcome.message);
+      this.askWithDictationField();
+      return;
+    }
+    if (outcome.kind === 'NO_SPEECH') {
+      const cue = wisprNotHeard(language);
+      void this.audio.mutex.speak(cue.text, cue.language);
+      return;
+    }
+    void this.audio.tone.play(SENT_EARCON).catch(() => undefined);
+    const result = await this.wispr.transcribe(outcome.wavBase64, language);
+    if (this.isDisposed()) return;
+    if (result.ok) {
+      if (result.text === '') {
+        const cue = wisprNotHeard(language);
+        void this.audio.mutex.speak(cue.text, cue.language);
+        return;
+      }
+      this.audio.ingestion.ingest(result.text, 'WISPR_FLOW_MOBILE', 1, undefined, 'DICTATION');
+      return;
+    }
+    triggerHaptic('ERROR_REJECT');
+    if (result.reason === 'NOT_CONFIGURED') {
+      this.askWithDictationField(); // the key went away: back to the Wispr keyboard
+      return;
+    }
+    const cue = wisprUnreachable(language);
+    void this.audio.mutex.speak(cue.text, cue.language);
+  }
+
+  /** Wispr Flow through the dictation field (desktop hotkey, or the Wispr keyboard on phones). */
+  private askWithDictationField(): boolean {
     const ready = this.audio.ingestion.focusDictation();
     triggerHaptic(ready ? 'QUERY_CAPTURED' : 'ERROR_REJECT');
     const device = this.speechMode === 'WISPR_FLOW_MOBILE' ? 'mobile' : 'desktop';
