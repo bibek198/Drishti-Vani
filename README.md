@@ -26,7 +26,8 @@ panned toward the hazard, plus an alert of at most 5 words.
   "Kya yaad hai?" reads it out.
 - **Guide mode** (opt-in: "guide karo", "kursi tak le chalo", or START GUIDE): soft stereo
   ticks point to the clearest way past obstacles, faster as things get closer, plus a beacon
-  toward a target. It speaks only when the situation changes; hazard alerts always win. See
+  toward a target. It speaks only when the situation changes; hazard alerts always win. On
+  ARCore phones, **USE ARCORE DEPTH** switches to measured distances (WebXR depth). See
   [docs/NAVIGATION.md](docs/NAVIGATION.md) for the research behind it.
 - **Privacy:** cloud use needs consent ("haan"); faces are blurred before upload; Aadhaar, PAN
   and card numbers are detected on the phone and never sent.
@@ -63,6 +64,20 @@ until the first tap or keypress; Wispr Flow typing counts as a keypress.
 
 Without the proxy or a key, spatial queries and emergency alerts still work fully on-device.
 Cloud queries reply with a short spoken "cloud unavailable" message.
+
+## Run on an Android phone (ARCore depth)
+
+WebXR needs a secure page. Over USB, `adb reverse` makes `localhost` on the phone reach this
+computer, so no certificate is needed:
+
+1. On the phone, turn on Developer options → USB debugging, plug it in and allow this computer.
+2. `npm run dev:server` (optional: cloud answers and the natural voice).
+3. `npm run dev:phone`, then open **http://localhost:5180** in Chrome on the phone.
+4. Tap once, then **START GUIDE** and **USE ARCORE DEPTH** on the guide card. The chip should
+   read "Distance: ARCore depth (measured) ✓". `chrome://inspect` on the computer shows the
+   phone's console.
+
+The live site (HTTPS) also offers ARCore depth on supported phones.
 
 ## Cloud inspection proxy
 
@@ -142,6 +157,7 @@ Design rationale and the state catalogue: [docs/DESIGN.md](docs/DESIGN.md).
 | Script                      | Purpose                                                          |
 | --------------------------- | ---------------------------------------------------------------- |
 | `npm run dev`               | Dev server                                                       |
+| `npm run dev:phone`         | Dev server on an Android phone over USB (ARCore depth)           |
 | `npm run build`             | Strict type-check and production build to `dist/`                |
 | `npm run preview`           | Serve `dist/` locally                                            |
 | `npm run test`              | Unit tests (Vitest)                                              |
