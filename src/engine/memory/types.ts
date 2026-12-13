@@ -1,6 +1,7 @@
 import { DRISHTI_CONFIG } from '../../config/constants';
 import type { DetectedObjectRecord, ProximityTier } from '../../contracts';
 import { xCenterToBearing, type RelativeDirection } from '../sensors/heading';
+import { distanceToSteps, estimateBoxDistanceM } from '../vision/cameraModel';
 
 /** One tracked object, anchored to the world by compass bearing. */
 export interface WorldObservation {
@@ -60,7 +61,9 @@ export function toWorldObservation(
     label: record.label,
     confidence: Math.max(previous?.confidence ?? 0, record.confidence),
     bearingDeg: xCenterToBearing(bbox.xCenter, heading),
-    distanceSteps: proximityToSteps(record.spatial.proximity),
+    distanceSteps:
+      distanceToSteps(estimateBoxDistanceM(record.label, bbox)) ??
+      proximityToSteps(record.spatial.proximity),
     proximity: record.spatial.proximity,
     xCenter: bbox.xCenter,
     yCenter: bbox.yCenter,

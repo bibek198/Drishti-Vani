@@ -72,7 +72,8 @@ computer, so no certificate is needed:
 
 1. On the phone, turn on Developer options → USB debugging, plug it in and allow this computer.
 2. `npm run dev:server` (optional: cloud answers and the natural voice).
-3. `npm run dev:phone`, then open **http://localhost:5180** in Chrome on the phone.
+3. `npm run dev:phone`, then open **http://localhost:5173** (http, not https) in Chrome on
+   the phone. If `npm run dev` is already running, the script just connects the phone to it.
 4. Tap once, then **START GUIDE** and **USE ARCORE DEPTH** on the guide card. The chip should
    read "Distance: ARCore depth (measured) ✓". `chrome://inspect` on the computer shows the
    phone's console.

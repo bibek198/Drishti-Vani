@@ -4,8 +4,8 @@ import type {
   EmergencyToneConfig,
   LanguageTag,
 } from '../../contracts';
-import { estimateDistanceM } from '../safety/hazardEngine';
 import { angleDelta, xCenterToBearing, type HeadingSource } from '../sensors/heading';
+import { estimateBoxDistanceM } from '../vision/cameraModel';
 import { findFreePath, type ColumnDepth, type FreePath, type PathState } from './freePath';
 import {
   composeArrived,
@@ -279,7 +279,7 @@ export class GuideController {
     const heading = this.opts.heading.getHeading() ?? 0;
     target.bearingDeg = xCenterToBearing(best.bbox.xCenter, heading);
     target.distanceM =
-      this.depthSource?.boxDistance(best, now) ?? estimateDistanceM(best.label, best.bbox.height);
+      this.depthSource?.boxDistance(best, now) ?? estimateBoxDistanceM(best.label, best.bbox);
     target.lastSeenAt = now;
     // Monocular distance bottoms out near 1.6 m, so a target filling most of the frame also
     // counts as reached.

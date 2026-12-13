@@ -1,3 +1,4 @@
+import { setCameraFrameSize } from './cameraModel';
 import { DRISHTI_CONFIG } from '../../config/constants';
 import { filterImplausibleDetections } from './detectionFilter';
 import type { DetectedObjectRecord, DrishtiEventBus } from '../../contracts';
@@ -515,6 +516,8 @@ export class VisionSentinel {
       if (this.isSuspended()) return false;
 
       const timestamp = this.now();
+      // Distance estimates follow the real frame shape (portrait phone, 16:9 webcam).
+      setCameraFrameSize(video.videoWidth, video.videoHeight);
       const detections = this.opts.buffer.ingestFrame(
         filterImplausibleDetections(predictions, video.videoWidth, video.videoHeight),
         video.videoWidth,
