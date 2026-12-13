@@ -6,7 +6,7 @@ import type {
 } from '../../contracts';
 import { estimateDistanceM } from '../safety/hazardEngine';
 import { angleDelta, xCenterToBearing, type HeadingSource } from '../sensors/heading';
-import { findFreePath, type FreePath, type PathState } from './freePath';
+import { findFreePath, type ColumnDepth, type FreePath, type PathState } from './freePath';
 import {
   composeArrived,
   composeGuideStarted,
@@ -45,6 +45,14 @@ export interface GuideControllerOptions {
   heading: HeadingSource;
   now?: () => number;
   timers?: GuideTimers;
+}
+
+/** Measured depth for guide mode (ARCore); absent = camera-only estimates. */
+export interface GuideDepthSource {
+  /** Per-column obstacle distance from the latest fresh depth frame, or null. */
+  columns(now: number): ColumnDepth | null;
+  /** Measured distance to a detection box, or null. */
+  boxDistance(record: DetectedObjectRecord, now: number): number | null;
 }
 
 export interface GuideState {
@@ -106,6 +114,7 @@ export class GuideController {
   private hazardActive = false;
   private searchAnnounced = false;
   private timer: number | null = null;
+  private depthSource: GuideDepthSource | null = null;
   private snapshot: GuideState = {
     active: false,
     target: null,
@@ -123,6 +132,11 @@ export class GuideController {
 
   isActive(): boolean {
     return this.active;
+  }
+
+  /** ARCore depth on (source) or off (null). */
+  setDepthSource(source: GuideDepthSource | null): void {
+    this.depthSource = source;
   }
 
   /** Cached for React's useSyncExternalStore (same object until something changes). */
@@ -207,7 +221,10 @@ export class GuideController {
     if (!this.active) return;
     const now = this.now();
     if (this.updateTarget(detections, now)) return; // arrived
-    const path = findFreePath(detections);
+    const depth = this.depthSource;
+    const path = depth
+      ? findFreePath(detections, depth.columns(now), (d) => depth.boxDistance(d, now))
+      : findFreePath(detections);
     const changed = this.path?.state !== path.state;
     this.path = path;
     // A new situation should be heard now, not after the rest of a slow heartbeat.
@@ -261,7 +278,8 @@ export class GuideController {
     if (!best) return false;
     const heading = this.opts.heading.getHeading() ?? 0;
     target.bearingDeg = xCenterToBearing(best.bbox.xCenter, heading);
-    target.distanceM = estimateDistanceM(best.label, best.bbox.height);
+    target.distanceM =
+      this.depthSource?.boxDistance(best, now) ?? estimateDistanceM(best.label, best.bbox.height);
     target.lastSeenAt = now;
     // Monocular distance bottoms out near 1.6 m, so a target filling most of the frame also
     // counts as reached.

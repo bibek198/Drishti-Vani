@@ -30,7 +30,7 @@ import { MediaSessionTrigger } from './triggers/mediaSessionTrigger';
 import { DeviceHeadingSource } from './sensors/heading';
 import { EmergencyToneGenerator } from './audio/toneGenerator';
 import { CameraController, CameraError, type CameraErrorCode } from './vision/camera';
-import { DepthEstimator } from './vision/depth/depthEstimator';
+import { DepthEstimator, exclusionBoxes } from './vision/depth/depthEstimator';
 import { isDepthSensingEnabled, subscribeDepthPreference } from './vision/depth/depthSettings';
 import {
   loadCocoSsdDetector,
@@ -43,6 +43,14 @@ import { GuideController } from './navigation/guideController';
 import { setActiveDetectorLabels } from './vision/labels';
 import { LuminanceSampler } from './vision/luminance';
 import { SpatialRingBuffer } from './vision/spatialBuffer';
+import {
+  pitchDegFromOrientation,
+  plausibleHeightM,
+  sampleDisparityMap,
+  XrDepthProvider,
+  type CpuDepthSample,
+} from './vision/xr/xrDepth';
+import { isXrDepthSupported, XrDepthSession, type XrPose } from './vision/xr/xrSession';
 import { defaultYoloModelUrls, loadYoloDetector } from './vision/yoloDetector';
 import { resumePerception, ScreenWakeLock } from './wakeLock';
 
@@ -150,6 +158,9 @@ export function defaultSpeechMode(): SpeechMode {
  * The runtime never speaks on its own except the one-time camera-permission fallback the
  * flow doc requires; everything else is a reply to a query or a verified hazard.
  */
+/** Distance source for the UI chip. */
+export type ArDepthState = 'unsupported' | 'available' | 'starting' | 'active';
+
 export class DrishtiRuntime {
   readonly bus: DrishtiEventBus;
   readonly buffer: SpatialRingBuffer;
@@ -185,6 +196,11 @@ export class DrishtiRuntime {
   // Hazard engine owned here so optional depth sensing can plug into it.
   private readonly hazardEngine = new HazardEngine({ ego: egoMotion });
   private depth: DepthEstimator | null = null;
+  /** ARCore depth (WebXR) while a session runs; replaces the monocular estimator. */
+  private readonly xrDepth = new XrDepthProvider();
+  private xr: XrDepthSession | null = null;
+  private xrStarting = false;
+  private xrSupported = false;
   private unsubscribeDepthPreference: (() => void) | null = null;
   private detector: LoadedDetector | null = null;
   private video: HTMLVideoElement | null = null;
@@ -276,6 +292,9 @@ export class DrishtiRuntime {
       engine: this.hazardEngine,
     });
     egoMotion.attach();
+    void isXrDepthSupported().then((supported) => {
+      this.xrSupported = supported;
+    });
     this.unsubscribeDepthPreference = subscribeDepthPreference(() => {
       this.applyDepthSensing();
     });
@@ -429,6 +448,109 @@ export class DrishtiRuntime {
     this.guide.stop();
   }
 
+  /** Where distances come from: ARCore depth, or the camera-only estimate. */
+  getArDepthState(): ArDepthState {
+    if (this.xr) return 'active';
+    if (this.xrStarting) return 'starting';
+    return this.xrSupported ? 'available' : 'unsupported';
+  }
+
+  /**
+   * Starts ARCore depth (must run inside a user gesture). ARCore owns the camera during the
+   * session: its camera image (camera-access) feeds the same <video>, so detection, memory
+   * and cloud capture keep working. Resolves false when the session could not start.
+   */
+  async startArDepth(overlayRoot: Element): Promise<boolean> {
+    if (this.xr || this.xrStarting || this.curtain || !this.xrSupported || this.isDisposed()) {
+      return false;
+    }
+    this.unlockAudio();
+    this.xrStarting = true;
+    const canvas = document.createElement('canvas');
+    let session: XrDepthSession;
+    try {
+      session = await XrDepthSession.start({
+        overlayRoot,
+        cameraCanvas: canvas,
+        callbacks: {
+          onDepth: (info, portrait, pose) => {
+            this.onXrDepth(info, portrait, pose);
+          },
+          onEnd: () => {
+            void this.onXrEnded();
+          },
+        },
+      });
+    } catch (error) {
+      console.warn('[Runtime] ARCore depth did not start:', error);
+      return false;
+    } finally {
+      this.xrStarting = false;
+    }
+    // Method reads: the curtain or a dispose may have happened while the session started.
+    if (this.isDisposed() || this.isCurtainEnabled()) {
+      await session.end();
+      return false;
+    }
+    this.xr = session;
+    this.stopDepthSensing(); // measured depth replaces the monocular estimate
+    this.xrDepth.setSuspended(false);
+    this.hazardEngine.setDepthProvider(this.xrDepth);
+    this.guide.setDepthSource({
+      columns: (now) => this.xrDepth.getColumnDepth(now),
+      boxDistance: (record, now) =>
+        this.xrDepth.getObservation(now)?.distanceInBox(record.bbox) ?? null,
+    });
+    const video = this.video;
+    if (video) {
+      this.camera.stop();
+      video.srcObject = canvas.captureStream(15);
+      void video.play().catch(() => undefined);
+      this.sentinel?.start(video);
+    }
+    return true;
+  }
+
+  /** Ends ARCore depth; the phone camera and the camera-only estimate come back. */
+  async stopArDepth(): Promise<void> {
+    await this.xr?.end();
+  }
+
+  private onXrDepth(info: CpuDepthSample, portrait: boolean, pose: XrPose): void {
+    const map = sampleDisparityMap(info, portrait, Date.now());
+    const heightM = plausibleHeightM(pose.floorY);
+    this.xrDepth.setExcludedBoxes(exclusionBoxes(this.buffer.getActive()));
+    this.xrDepth.update(map, {
+      pitchDeg: pitchDegFromOrientation(pose.orientation),
+      ...(heightM !== null ? { heightM } : {}),
+    });
+    // Without camera-access there are no vision frames: steer from depth alone.
+    if (this.xr?.cameraFrames === 0) this.guide.onFrame([]);
+  }
+
+  private async onXrEnded(): Promise<void> {
+    this.xr = null;
+    this.xrDepth.clear();
+    this.guide.setDepthSource(null);
+    this.hazardEngine.setDepthProvider(null);
+    const video = this.video;
+    if (this.isDisposed() || !video) return;
+    video.srcObject = null;
+    try {
+      await this.camera.start(video);
+      if (this.isDisposed()) {
+        this.camera.stop();
+        return;
+      }
+      this.camera.setCurtain(this.curtain);
+      this.sentinel?.start(video);
+      this.opts.onStatus({ type: 'camera', active: true });
+    } catch {
+      this.opts.onStatus({ type: 'camera', active: false });
+    }
+    this.applyDepthSensing();
+  }
+
   setSpeechMode(mode: SpeechMode): void {
     this.speechMode = mode;
   }
@@ -476,6 +598,9 @@ export class DrishtiRuntime {
     this.camera.setCurtain(enabled);
     this.sentinel?.setSuspended(enabled);
     this.depth?.setSuspended(enabled);
+    this.xrDepth.setSuspended(enabled);
+    // The curtain means no camera at all: end the ARCore session too.
+    if (enabled) void this.xr?.end();
     this.emergency.setEnabled(!enabled);
     if (enabled) this.buffer.clear();
     this.bus.emit('curtain:toggled', { enabled });
@@ -536,6 +661,7 @@ export class DrishtiRuntime {
     this.sentinel = null;
     this.unsubscribeDepthPreference?.();
     this.stopDepthSensing();
+    void this.xr?.end();
     this.camera.stop();
     this.audio.dispose();
     this.bus.clear();
@@ -548,7 +674,8 @@ export class DrishtiRuntime {
    */
   private async handleResume(): Promise<void> {
     const video = this.video;
-    if (this.isDisposed() || !video) return;
+    // During an ARCore session the camera belongs to ARCore; nothing to restart here.
+    if (this.isDisposed() || !video || this.xr) return;
     const report = await resumePerception({
       ensureCameraPlaying: () => this.camera.ensurePlaying(),
       restartCamera: async () => {
@@ -574,7 +701,7 @@ export class DrishtiRuntime {
    */
   private applyDepthSensing(): void {
     const video = this.video;
-    if (!video || this.isDisposed() || !this.sentinel) return;
+    if (!video || this.isDisposed() || !this.sentinel || this.xr) return;
     const enabled = isDepthSensingEnabled();
     if (enabled && !this.depth) {
       const depth = new DepthEstimator({
