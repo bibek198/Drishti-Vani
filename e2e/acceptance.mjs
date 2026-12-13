@@ -330,11 +330,20 @@ const $state = () => page.$eval('#app-root', (el) => el.dataset.state);
 const $reply = () => page.$eval('#transcript-response', (e) => e.textContent ?? '').catch(() => '');
 const audit = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__audit)));
 const waitState = (s, timeout = 20_000) =>
-  page.waitForFunction(
-    (x) => document.querySelector('#app-root')?.dataset.state === x,
-    { timeout },
-    s,
-  );
+  page
+    .waitForFunction(
+      (x) => document.querySelector('#app-root')?.dataset.state === x,
+      { timeout },
+      s,
+    )
+    .catch(async (error) => {
+      // Say where the app is stuck, not just that the wait timed out.
+      const actual = await $state().catch(() => 'unknown');
+      const reply = await $reply();
+      throw new Error(`waited ${timeout} ms for ${s}, app is in ${actual} (reply "${reply}")`, {
+        cause: error,
+      });
+    });
 
 let axeEmergency = [];
 // a11y audit helper (runs in emergency, curtain and idle states).
@@ -425,8 +434,10 @@ try {
   step('AC5 gating');
   // ── AC5: Acoustic gating ──
   const before5 = (await audit()).speak.length;
+  // Horns, taps and hums are dropped. (Clear conversation such as "hello" is answered: see
+  // the CHAT check.)
   for (const [text, conf] of [
-    ['hello there my friend', 1],
+    ['uh um hmm', 0.9],
     ['honk honk beeep', 0.95],
     ['hm', 0.99],
     ['tak tak tak', 0.9],
@@ -484,6 +495,29 @@ try {
     'Edge query → TTS start ≤ 150 ms (NFR intent+query ceiling)',
     lMax <= 150,
     `max=${lMax.toFixed(1)} ms, mean=${(edgeLatency.reduce((x, y) => x + y, 0) / edgeLatency.length).toFixed(1)} ms`,
+  );
+
+  step('CHAT conversation');
+  // ── CHAT: greetings get a polite on-device reply; any other question gets exactly one reply ──
+  await waitState('STATE_SILENT_IDLE', 20_000);
+  const chatBefore = (await audit()).speak.filter((e) => e.type === 'speak').length;
+  await page.evaluate(() => window.__hear('Hello', 0.9));
+  await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 15_000 });
+  const helloReply = await $reply();
+  await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
+  await waitState('STATE_SILENT_IDLE', 20_000);
+  await page.evaluate(() => window.__hear('Tell me a joke', 0.9));
+  await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 15_000 });
+  const chatReply = await $reply();
+  await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
+  await waitState('STATE_SILENT_IDLE', 20_000);
+  await sleep(500);
+  const chatAfter = (await audit()).speak.filter((e) => e.type === 'speak').length;
+  record(
+    'CHAT',
+    'Greetings and open questions get one polite reply each',
+    /hello|namaste/i.test(helloReply) && chatReply !== '' && chatAfter === chatBefore + 2,
+    `"Hello" → "${helloReply}"; "Tell me a joke" → "${chatReply}"`,
   );
 
   step('AC3 brevity presets');
@@ -640,7 +674,7 @@ try {
   const devanagariReply = await $reply();
   await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
   await waitState('STATE_SILENT_IDLE', 20_000);
-  await page.evaluate(() => window.__hear('hello there my friend', 0.95));
+  await page.evaluate(() => window.__hear('tak tak tak', 0.95));
   const feedbackShown = await page
     .waitForFunction(() => /not a question/i.test(document.body.innerText), { timeout: 5000 })
     .then(() => true)
@@ -648,7 +682,7 @@ try {
   const speaksAfter = (await audit()).speak.filter((e) => e.type === 'speak').length;
   record(
     'VOICE',
-    'Devanagari speech answered; non-questions get visible feedback, no speech',
+    'Devanagari speech answered; noise gets visible feedback, no speech',
     /bottle/i.test(devanagariReply) && feedbackShown && speaksAfter === speaksBefore + 1,
     `"बॉटल कहां है" → "${devanagariReply}"; rejected feedback shown: ${feedbackShown}`,
   );
