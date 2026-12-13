@@ -303,8 +303,9 @@ export class WisprTranscriber {
       const res = await this.fetchImpl(`${this.opts.baseUrl}/api/health`, {
         signal: AbortSignal.timeout(3000),
       });
-      const json = (await res.json()) as { wispr?: unknown };
-      this.available = res.ok && json.wispr === true;
+      // One-tap voice works with the Wispr Flow API, or Sarvam speech-to-text as the fallback.
+      const json = (await res.json()) as { wispr?: unknown; stt?: unknown };
+      this.available = res.ok && (json.wispr === true || json.stt === 'sarvam');
     } catch {
       this.available = false;
     }

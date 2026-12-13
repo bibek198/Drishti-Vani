@@ -12,6 +12,7 @@
  */
 export { DEFAULT_SARVAM_MODEL } from './tts.ts';
 import { DEFAULT_SARVAM_MODEL } from './tts.ts';
+import { DEFAULT_SARVAM_STT_MODEL } from './stt.ts';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
@@ -40,6 +41,8 @@ export interface ServerConfig {
   sarvamSpeaker: string | undefined;
   /** Wispr Flow API key for /api/transcribe (one-tap voice); undefined → 503, the app keeps the Wispr keyboard. */
   wisprApiKey: string | undefined;
+  /** Sarvam speech-to-text model for one-tap voice when there is no Wispr key (SARVAM_STT_MODEL). */
+  sarvamSttModel: string;
   /** Upstream timeout for Wispr transcription (longer audio than a TTS reply). */
   wisprTimeoutMs: number;
   /** TTS requests per device per rolling minute. */
@@ -78,6 +81,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sarvamModel: nonEmpty(env.SARVAM_TTS_MODEL) ?? DEFAULT_SARVAM_MODEL,
     sarvamSpeaker: nonEmpty(env.SARVAM_TTS_SPEAKER),
     wisprApiKey: nonEmpty(env.WISPR_API_KEY),
+    sarvamSttModel: nonEmpty(env.SARVAM_STT_MODEL) ?? DEFAULT_SARVAM_STT_MODEL,
     wisprTimeoutMs: intFrom(env.WISPR_TIMEOUT_MS, 8000),
     ttsRateLimitPerMinute: intFrom(env.TTS_RATE_LIMIT_PER_MINUTE, 60),
     trustProxy: ['1', 'true', 'yes'].includes((env.TRUST_PROXY ?? '').trim().toLowerCase()),

@@ -311,6 +311,7 @@ describe('HTTP service', () => {
       model: DEFAULT_GEMINI_MODEL,
       tts: false,
       wispr: false,
+      stt: null,
     });
     expect(text).not.toContain('test-key');
   });

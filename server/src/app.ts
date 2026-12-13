@@ -3,6 +3,7 @@ import type { ServerConfig } from './config.ts';
 import { callGemini } from './gemini.ts';
 import { RateLimiter } from './rateLimit.ts';
 import { callSarvamTts, validateTtsBody } from './tts.ts';
+import { callSarvamStt } from './stt.ts';
 import { callWisprTranscribe, validateTranscribeBody, warmUpWispr } from './wispr.ts';
 import {
   isStructuredMode,
@@ -285,12 +286,21 @@ export function createApp(
     warmup: boolean,
   ) {
     if (voiceGate(req, res, cors, warmup ? 'ww' : 'w') === 'RATE_LIMITED') return 'RATE_LIMITED';
-    if (!config.wisprApiKey) {
+    const engine = sttEngine();
+    if (!engine) {
       req.resume();
-      throw new HttpError(503, 'NOT_CONFIGURED', 'WISPR_API_KEY is not set on the server');
+      throw new HttpError(503, 'NOT_CONFIGURED', 'neither WISPR_API_KEY nor SARVAM_API_KEY is set');
+    }
+    if (engine === 'sarvam') {
+      if (warmup) {
+        req.resume();
+        sendJson(res, 200, { warmed: false }, cors);
+        return 'OK';
+      }
+      return transcribeWithSarvam(req, res, cors);
     }
     const options = {
-      apiKey: config.wisprApiKey,
+      apiKey: config.wisprApiKey ?? '',
       timeoutMs: config.wisprTimeoutMs,
       fetchImpl: deps.fetchImpl,
     };
@@ -325,6 +335,56 @@ export function createApp(
       throw new HttpError(502, 'UPSTREAM_AUTH', 'Wispr rejected the key');
     }
     throw new HttpError(502, 'UPSTREAM_ERROR', 'Wispr is unavailable');
+  }
+
+  /** Wispr Flow API when its key is set; otherwise Sarvam speech-to-text; otherwise none. */
+  function sttEngine(): 'wispr' | 'sarvam' | null {
+    if (config.wisprApiKey) return 'wispr';
+    if (config.sarvamApiKey) return 'sarvam';
+    return null;
+  }
+
+  async function transcribeWithSarvam(
+    req: IncomingMessage,
+    res: ServerResponse,
+    cors: Record<string, string>,
+  ) {
+    let body: unknown;
+    try {
+      body = JSON.parse(await readBody(req, 1_600_000));
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(400, 'BAD_REQUEST', 'body is not valid JSON');
+    }
+    const parsed = validateTranscribeBody(body);
+    if (!parsed.ok) throw new HttpError(400, 'BAD_REQUEST', parsed.message);
+    const aborted = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) aborted.abort();
+    });
+    const result = await callSarvamStt(
+      parsed.value.audio,
+      {
+        apiKey: config.sarvamApiKey ?? '',
+        model: config.sarvamSttModel,
+        timeoutMs: config.wisprTimeoutMs,
+        fetchImpl: deps.fetchImpl,
+      },
+      aborted.signal,
+    );
+    if (result.ok) {
+      sendJson(res, 200, { text: result.text, language: result.detectedLanguage }, cors);
+      return 'OK';
+    }
+    if (result.kind === 'timeout')
+      throw new HttpError(504, 'UPSTREAM_TIMEOUT', 'Sarvam did not answer in time');
+    if (result.kind === 'auth') {
+      log(
+        `[transcribe] Sarvam HTTP ${result.status ?? '?'}: check SARVAM_API_KEY / SARVAM_STT_MODEL`,
+      );
+      throw new HttpError(502, 'UPSTREAM_AUTH', 'Sarvam rejected the key or model');
+    }
+    throw new HttpError(502, 'UPSTREAM_ERROR', 'Sarvam is unavailable');
   }
 
   /** POST /api/tts: { text, language } → audio/wav from Sarvam. Text is never logged. */
@@ -425,6 +485,7 @@ export function createApp(
           model: config.model,
           tts: Boolean(config.sarvamApiKey),
           wispr: Boolean(config.wisprApiKey),
+          stt: sttEngine(),
         },
         cors,
       );
