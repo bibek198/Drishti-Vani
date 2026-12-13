@@ -548,6 +548,51 @@ try {
     `${memoryRows.length} rows, e.g. "${catRow}"; "Kya yaad hai?" → "${recallReply}"`,
   );
 
+  step('GUIDE guide mode');
+  // ── GUIDE: "guide karo" starts continuous panned ticks with one spoken confirmation;
+  //    a bare "ruko" stops them ──
+  await waitState('STATE_SILENT_IDLE', 20_000);
+  const guideOscBefore = (await audit()).osc.length;
+  await page.evaluate(() => window.__hear('Guide karo', 0.9));
+  await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 15_000 });
+  const guideReply = await $reply();
+  const guideOn = await page
+    .waitForFunction(
+      () =>
+        document.querySelector('[data-guide-state]')?.getAttribute('data-guide-state') !== 'OFF',
+      { timeout: 5000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  const ticked = await page
+    .waitForFunction((n) => window.__audit.osc.length > n, { timeout: 6000 }, guideOscBefore)
+    .then(() => true)
+    .catch(() => false);
+  await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
+  await waitState('STATE_SILENT_IDLE', 20_000);
+  await page.evaluate(() => window.__hear('Ruko', 0.9));
+  await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 15_000 });
+  const stopReply = await $reply();
+  const guideOff = await page
+    .waitForFunction(
+      () =>
+        document.querySelector('[data-guide-state]')?.getAttribute('data-guide-state') === 'OFF',
+      { timeout: 5000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
+  record(
+    'GUIDE',
+    'Guide mode: one spoken start, audio ticks while on, "ruko" stops it',
+    /guide chalu/i.test(guideReply) &&
+      guideOn &&
+      ticked &&
+      /guide band/i.test(stopReply) &&
+      guideOff,
+    `"Guide karo" → "${guideReply}" (on=${guideOn}, ticks=${ticked}); "Ruko" → "${stopReply}" (off=${guideOff})`,
+  );
+
   step('AC3 brevity presets');
   // ── AC3: Brevity across every preset in every language ──
   const langs = ['hi-IN', 'gu-IN', 'en-IN'];
