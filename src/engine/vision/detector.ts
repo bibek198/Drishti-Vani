@@ -47,6 +47,30 @@ export interface LoadedDetector {
   classNames?: readonly string[];
 }
 
+/**
+ * The lite weights (18 MB) come from Google's model storage on first load; after that they are
+ * kept in IndexedDB so the app starts without the network (a flaky connection otherwise shows
+ * "Vision model did not load"). Bump the version to drop an old cache.
+ */
+export const COCO_SSD_LITE_CACHE_URL = 'indexeddb://drishti-coco-ssd-lite-v1';
+
+type CocoSsdModule = typeof import('@tensorflow-models/coco-ssd');
+type CocoSsdModel = Awaited<ReturnType<CocoSsdModule['load']>>;
+
+async function loadLiteCached(cocoSsd: CocoSsdModule): Promise<CocoSsdModel> {
+  try {
+    return await cocoSsd.load({ base: 'lite_mobilenet_v2', modelUrl: COCO_SSD_LITE_CACHE_URL });
+  } catch {
+    // Not cached yet (or IndexedDB unavailable): download it.
+  }
+  const model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+  // The library keeps its GraphModel in a private field; save it when present.
+  const inner = (model as unknown as { model?: { save?: (url: string) => Promise<unknown> } })
+    .model;
+  void inner?.save?.(COCO_SSD_LITE_CACHE_URL).catch(() => undefined);
+  return model;
+}
+
 /** COCO-SSD base networks this app chooses between. */
 export type CocoSsdBase = 'lite_mobilenet_v2' | 'mobilenet_v2';
 
@@ -148,7 +172,7 @@ export async function loadCocoSsdDetector(
     }
   };
   const loadLite = async (): Promise<{ model: CocoModel; ms: number; variant: CocoSsdBase }> => {
-    const model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+    const model = await loadLiteCached(cocoSsd);
     return { model, ms: await warm(model), variant: 'lite_mobilenet_v2' };
   };
 
