@@ -21,6 +21,13 @@ panned toward the hazard, plus an alert of at most 5 words.
   parked car you walk past stays quiet. Optional depth (Depth-Anything-V2, Settings → Depth)
   adds drop-offs, obstacles and head-height hazards.
 - **Memory:** "where are my keys", teaching objects, naming places; encrypted on the device.
+  Each memory records what it was next to ("Woh fridge ke daayein tha"). A memory box under
+  the answer lists everything with a live direction, steps and age, with Forget per item.
+  "Kya yaad hai?" reads it out.
+- **Guide mode** (opt-in: "guide karo", "kursi tak le chalo", or START GUIDE): soft stereo
+  ticks point to the clearest way past obstacles, faster as things get closer, plus a beacon
+  toward a target. It speaks only when the situation changes; hazard alerts always win. See
+  [docs/NAVIGATION.md](docs/NAVIGATION.md) for the research behind it.
 - **Privacy:** cloud use needs consent ("haan"); faces are blurred before upload; Aadhaar, PAN
   and card numbers are detected on the phone and never sent.
 - **Conversation:** greetings, thanks, "kaise ho", the time and date are answered politely on
@@ -155,20 +162,22 @@ CI runs on every push and pull request to `main`:
 
 The acceptance suite maps to PRD §9 and TRD §9.2:
 
-| Check | Criterion                                                                         |
-| ----- | --------------------------------------------------------------------------------- |
-| AC1   | Silence invariant: no speech or tone while idle with live detections              |
-| AC2   | Emergency override: 880 Hz tone < 200 ms, 10 / 10 trials, alert ≤ 6 words         |
-| AC3   | Every reply ≤ 20 words, across all presets in all three languages                 |
-| AC4   | Echo immunity: 20 cycles with the app's own speech fed back into the mic          |
-| AC5   | Acoustic gating: low-confidence speech and noise (horns, taps, hums) get no reply |
-| CHAT  | "Hello" gets a polite on-device reply; an open question gets exactly one reply    |
-| AC6   | Privacy curtain: < 50 ms, video track disabled, confirmed by voice                |
-| AC7   | HUD dividers rendered at 35 % and 65 % of the canvas width                        |
-| REARM | Mic re-arms 85 ± 10 ms after playback                                             |
-| LAT   | Edge query to speech start ≤ 150 ms                                               |
-| A11Y  | axe-core WCAG 2.2 AA plus AAA contrast, in idle, emergency and curtain states     |
-| MEM   | Tensor count flat during continuous inference (`E2E_SOAK_MS=300000` for 5 min)    |
+| Check  | Criterion                                                                         |
+| ------ | --------------------------------------------------------------------------------- |
+| AC1    | Silence invariant: no speech or tone while idle with live detections              |
+| AC2    | Emergency override: 880 Hz tone < 200 ms, 10 / 10 trials, alert ≤ 6 words         |
+| AC3    | Every reply ≤ 20 words, across all presets in all three languages                 |
+| AC4    | Echo immunity: 20 cycles with the app's own speech fed back into the mic          |
+| AC5    | Acoustic gating: low-confidence speech and noise (horns, taps, hums) get no reply |
+| CHAT   | "Hello" gets a polite on-device reply; an open question gets exactly one reply    |
+| MEMBOX | Memory box lists seen objects with directions; "Kya yaad hai?" recalls them       |
+| GUIDE  | "Guide karo" starts panned ticks with one spoken line; "ruko" stops them          |
+| AC6    | Privacy curtain: < 50 ms, video track disabled, confirmed by voice                |
+| AC7    | HUD dividers rendered at 35 % and 65 % of the canvas width                        |
+| REARM  | Mic re-arms 85 ± 10 ms after playback                                             |
+| LAT    | Edge query to speech start ≤ 150 ms                                               |
+| A11Y   | axe-core WCAG 2.2 AA plus AAA contrast, in idle, emergency and curtain states     |
+| MEM    | Tensor count flat during continuous inference (`E2E_SOAK_MS=300000` for 5 min)    |
 
 Real-device checks that automation cannot cover: actual TTS voices and pronunciation,
 sustained FPS and thermals on a mid-range phone, and live Wispr Flow dictation.

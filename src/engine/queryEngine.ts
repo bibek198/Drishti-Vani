@@ -47,6 +47,13 @@ import {
   composePlaceUnknown,
 } from './memory/memoryPhrases';
 import type { MemorySystem } from './memory/memorySystem';
+import {
+  composeGuideNeedsCamera,
+  composeTargetUnsupported,
+  resolveGuideCommand,
+  type GuideCommand,
+} from './navigation/guideIntents';
+import { composeGuideStarted, composeGuideStopped } from './navigation/guideCue';
 import type { PrivacyHooks } from './privacy/privacyGuard';
 import type { CloudSceneItem, ConversationSubject } from './memory/types';
 import {
@@ -58,6 +65,7 @@ import {
 import type { CurrencyClassifier } from './reading/currencyClassifier';
 import { parseStructuredReading } from './reading/parse';
 import type { ReadingMode } from './reading/types';
+import { isOnDeviceLabel } from './vision/labels';
 import type { RecallResult } from './vision/spatialBuffer';
 
 /** Read-only view of spatial memory needed to answer edge queries. */
@@ -116,7 +124,16 @@ export interface QueryEngineOptions {
   memorySystem?: MemorySystem | null;
   /** Consent, voice privacy commands and the pre-upload ID-document check (DPDP). */
   privacy?: PrivacyHooks | null;
+  /** Guide mode (continuous audio steering). Optional: without it guide commands are chat. */
+  guide?: GuideHooks | null;
   now?: () => number;
+}
+
+/** The part of GuideController the query engine drives by voice. */
+export interface GuideHooks {
+  isActive(): boolean;
+  start(language: LanguageTag, target: string | null, announce: boolean): void;
+  stop(announce: boolean): void;
 }
 
 interface Resolution {
@@ -196,7 +213,11 @@ export class QueryEngine {
       const cleaned = cleanTranscript(rejected.transcript);
       // Privacy commands ("cloud band karo", "haan") and reading requests ("paise gino",
       // "bus number", "padh ke sunao") carry no anchor word, so rescue them here.
-      if (this.opts.privacy?.isCommand(cleaned) || resolveReadingIntent(cleaned) !== null) {
+      if (
+        this.opts.privacy?.isCommand(cleaned) ||
+        resolveReadingIntent(cleaned) !== null ||
+        (this.opts.guide && resolveGuideCommand(cleaned, this.opts.guide.isActive()) !== null)
+      ) {
         void this.handle(this.rescued(rejected, cleaned));
         return;
       }
@@ -251,12 +272,22 @@ export class QueryEngine {
     const privacyReply =
       this.opts.privacy?.handleCommand(event.cleanedTranscript, event.detectedLanguage) ?? null;
     if (privacyReply !== null) this.pendingForget = null;
-    const memoryRoute = privacyReply === null ? this.routeMemory(event) : null;
+    // Guide mode commands ("guide karo", "darwaze tak le chalo", "ruko" while guiding).
+    const guide = this.opts.guide ?? null;
+    const guideCommand =
+      privacyReply === null && guide
+        ? resolveGuideCommand(event.cleanedTranscript, guide.isActive())
+        : null;
+    const memoryRoute =
+      privacyReply === null && guideCommand === null ? this.routeMemory(event) : null;
     // Greetings, thanks, "kaise ho", the time: answered politely on the device, even offline.
     const smallTalk =
-      privacyReply === null && !memoryRoute ? resolveSmallTalk(event.cleanedTranscript) : null;
+      privacyReply === null && guideCommand === null && !memoryRoute
+        ? resolveSmallTalk(event.cleanedTranscript)
+        : null;
     let intent: IntentPayload;
     if (privacyReply !== null) intent = privacyIntentPayload(event);
+    else if (guideCommand) intent = guideIntentPayload(guideCommand, event);
     else if (memoryRoute) intent = memoryIntentPayload(memoryRoute, event);
     else if (smallTalk) intent = smallTalkIntentPayload(smallTalk, event);
     else
@@ -267,7 +298,12 @@ export class QueryEngine {
 
     let resolution: Resolution | null;
     if (privacyReply !== null) resolution = { response: privacyReply, path: 'EDGE_BUFFER' };
-    else if (memoryRoute) resolution = await this.resolveMemory(memoryRoute, intent, event);
+    else if (guideCommand && guide) {
+      resolution = {
+        response: this.runGuideCommand(guide, guideCommand, intent.language),
+        path: event.source === 'EVALUATOR_HUD_SIMULATOR' ? 'SIMULATOR' : 'EDGE_BUFFER',
+      };
+    } else if (memoryRoute) resolution = await this.resolveMemory(memoryRoute, intent, event);
     else if (smallTalk) {
       resolution = {
         response: composeSmallTalk(smallTalk, intent.language, new Date(this.now())),
@@ -302,6 +338,23 @@ export class QueryEngine {
     if (resolution.response !== '') {
       void this.opts.speech.speak(resolution.response, intent.language);
     }
+  }
+
+  /** Starts or stops guide mode and returns the one spoken confirmation. */
+  private runGuideCommand(guide: GuideHooks, command: GuideCommand, lang: LanguageTag): string {
+    if (command.kind === 'STOP') {
+      guide.stop(false);
+      return composeGuideStopped(lang);
+    }
+    if (this.opts.isCurtainEnabled()) return composeGuideNeedsCamera(lang);
+    const { target, targetWord } = command;
+    if (targetWord !== null && (target === null || !isOnDeviceLabel(target))) {
+      // A target the camera model cannot find: guide around obstacles without a beacon.
+      guide.start(lang, null, false);
+      return composeTargetUnsupported(targetWord, lang);
+    }
+    guide.start(lang, target, false);
+    return composeGuideStarted(lang, target);
   }
 
   // ───────────────────────────── routing ─────────────────────────────
@@ -725,6 +778,18 @@ function smallTalkIntentPayload(kind: SmallTalkKind, event: SpeechIngestionEvent
     intent: 'GENERAL_CHAT',
     routeTarget: 'INTERNAL_COMMAND',
     targetEntity: `smalltalk:${kind}`,
+    language: event.detectedLanguage,
+    rawQuery: event.cleanedTranscript,
+    isAcousticallyValid: true,
+  };
+}
+
+function guideIntentPayload(command: GuideCommand, event: SpeechIngestionEvent): IntentPayload {
+  const target = command.kind === 'START' && command.target ? `:${command.target}` : '';
+  return {
+    intent: 'NAVIGATION_GUIDE',
+    routeTarget: 'INTERNAL_COMMAND',
+    targetEntity: `guide:${command.kind}${target}`,
     language: event.detectedLanguage,
     rawQuery: event.cleanedTranscript,
     isAcousticallyValid: true,
