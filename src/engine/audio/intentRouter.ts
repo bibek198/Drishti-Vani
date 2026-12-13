@@ -424,7 +424,8 @@ export type MemoryIntentKind =
   | 'NAME_PLACE'
   | 'FORGET_ALL'
   | 'FORGET_PLACE'
-  | 'FOLLOW_UP';
+  | 'FOLLOW_UP'
+  | 'RECALL_SUMMARY';
 
 export type FollowUpSide = 'left' | 'right' | 'ahead' | 'behind' | 'near';
 
@@ -534,6 +535,10 @@ function followUpSide(query: string): FollowUpSide | null {
   return null;
 }
 
+/** "Kya yaad hai?", "what do you remember", "shu yaad che": a summary of memory. */
+const RECALL_SUMMARY =
+  /\b(?:(?:tumhe|tumko|aapko|tujhe)?\s*kya(?: kya)? yaad (?:hai|he|h|rakha|rakha hai)|what do you remember|what have you remembered|what did you remember|what is in your memory|(?:tamne )?shu (?:shu )?yaad (?:che|chhe))\b/u;
+
 /** Recognizes memory questions and commands in Hindi / Hinglish, Gujarati and English. */
 export function resolveMemoryIntent(text: string): MemoryIntent | null {
   const query = stripWakeWord(text.toLowerCase().replace(/\s+/gu, ' ').trim());
@@ -555,6 +560,8 @@ export function resolveMemoryIntent(text: string): MemoryIntent | null {
   ) {
     return { kind: 'FOLLOW_UP', direction: side };
   }
+
+  if (RECALL_SUMMARY.test(query)) return { kind: 'RECALL_SUMMARY' };
 
   if (POSTURE_WORD.test(query) && WHERE_WORD.test(query)) return { kind: 'WHERE_SITTING' };
   if (WHERE_AM_I.some((re) => re.test(query))) return { kind: 'WHERE_AM_I' };

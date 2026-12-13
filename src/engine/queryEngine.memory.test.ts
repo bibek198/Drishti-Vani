@@ -117,6 +117,19 @@ const LIVING_ROOM: Array<[string, Omit<RecordSpec, 't'>]> = [
 ];
 
 describe('QueryEngine + memory', () => {
+  it('"Kya yaad hai?" summarizes connected memories', async () => {
+    const s = setup();
+    expect(await s.say('Kya yaad hai?')).toBe('Abhi mujhe kuch yaad nahi hai.');
+    s.hold(1000, [
+      ['table', { x: 0.5, y: 0.75, w: 0.6, h: 0.3 }],
+      ['cup', { x: 0.5, y: 0.62, w: 0.08, h: 0.1 }],
+    ]);
+    const reply = await s.say('Kya yaad hai?');
+    expect(reply).toMatch(/^Mujhe yaad hai: /u);
+    expect(reply).toContain('table ke upar');
+    expect((s.answers.at(-1)?.intent as MemoryIntentPayload).memoryIntent).toBe('RECALL_SUMMARY');
+  });
+
   it('"Main kahan baitha hoon?" / "Main kahan hoon?"', async () => {
     const s = setup();
     s.hold(3000, LIVING_ROOM);
@@ -155,7 +168,7 @@ describe('QueryEngine + memory', () => {
     s.memorySystem.place.clear();
     s.tick(5 * 60_000);
     expect(await s.say('Mera chashma kahan hai?')).toBe(
-      'Chashma kitchen mein tha, 5 minute pehle.',
+      'Chashma kitchen mein tha, 5 minute pehle. Woh fridge ke daayein tha.',
     );
     expect(s.cloud.calls).toHaveLength(0);
   });

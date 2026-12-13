@@ -1,5 +1,6 @@
 import { DRISHTI_CONFIG } from '../../config/constants';
 import { haversineM, type GeoFix } from './geo';
+import { parseRelations, type Relation } from './relations';
 import type { RoomType } from './roomInference';
 import type { MemoryStorage } from './storage';
 
@@ -42,6 +43,8 @@ export interface TaughtObject extends PlaceStamp {
   distanceSteps: number | null;
   taughtAt: number;
   lastSeenAt: number;
+  /** Anchors it was seen with ("on the table"); absent in records written before v2.1. */
+  near?: Relation[];
 }
 
 export interface Sighting extends PlaceStamp {
@@ -51,6 +54,8 @@ export interface Sighting extends PlaceStamp {
   bearingDeg: number | null;
   distanceSteps: number | null;
   seenAt: number;
+  /** Anchors it was seen with ("next to the sofa"); absent in records written before v2.1. */
+  near?: Relation[];
 }
 
 type StoredRecord = NamedPlace | TaughtObject | Sighting;
@@ -75,6 +80,7 @@ export interface SightingInput {
   trackId?: string;
   bearingDeg: number | null;
   distanceSteps: number | null;
+  near?: Relation[];
 }
 
 /**
@@ -106,6 +112,7 @@ export class LongTermMemory {
     for (const key of keys) {
       const value = await this.storage.get(key);
       if (!isRecord(value)) continue;
+      if (value.kind !== 'place') value.near = parseRelations(value.near);
       // Anything written before load finished wins over the stored copy.
       if (value.kind === 'place' && !this.places.has(value.id)) this.places.set(value.id, value);
       if (value.kind === 'taught' && !this.taught.has(value.id)) this.taught.set(value.id, value);
@@ -269,6 +276,7 @@ export class LongTermMemory {
     trackId: string | null;
     bearingDeg: number | null;
     distanceSteps: number | null;
+    near?: Relation[];
     place: PlaceStamp;
   }): TaughtObject | null {
     if (!this.writesEnabled) return null;
@@ -286,6 +294,7 @@ export class LongTermMemory {
       distanceSteps: input.distanceSteps,
       taughtAt: now,
       lastSeenAt: now,
+      near: input.near ?? [],
       ...input.place,
     };
     this.taught.set(obj.id, obj);
@@ -325,6 +334,7 @@ export class LongTermMemory {
         bearingDeg: input.bearingDeg,
         distanceSteps: input.distanceSteps,
         lastSeenAt: at,
+        near: input.near ?? t.near ?? [],
       };
       this.taught.set(t.id, next);
       this.persist(next);
@@ -339,6 +349,7 @@ export class LongTermMemory {
       bearingDeg: input.bearingDeg,
       distanceSteps: input.distanceSteps,
       seenAt: at,
+      near: input.near ?? [],
       ...place,
     };
     this.seen.set(input.label, s);
@@ -347,6 +358,30 @@ export class LongTermMemory {
 
   lastSeen(label: string): Sighting | null {
     return this.seen.get(label.toLowerCase()) ?? null;
+  }
+
+  /** Every remembered sighting (one per label), most recent first. */
+  listSightings(): Sighting[] {
+    return [...this.seen.values()].sort((a, b) => b.seenAt - a.seenAt);
+  }
+
+  /** Forgets one sighting or taught object (the memory panel's per-item delete). */
+  async forgetItem(kind: 'seen' | 'taught', id: string): Promise<boolean> {
+    if (kind === 'taught') {
+      const t = this.taught.get(id);
+      if (!t) return false;
+      this.taught.delete(id);
+      this.lastWrite.delete(`taught:${id}`);
+      this.remove(t);
+    } else {
+      const s = [...this.seen.values()].find((x) => x.id === id);
+      if (!s) return false;
+      this.seen.delete(s.label);
+      this.lastWrite.delete(`seen:${s.label}`);
+      this.remove(s);
+    }
+    await this.flush();
+    return true;
   }
 
   // ───────────────────────────── wipe ─────────────────────────────

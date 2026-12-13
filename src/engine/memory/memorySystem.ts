@@ -1,7 +1,12 @@
 import { DRISHTI_CONFIG } from '../../config/constants';
 import type { DetectedObjectRecord, DrishtiEventBus, LanguageTag } from '../../contracts';
 import { spokenLabel } from '../vision/labels';
-import { angleDelta, relativeDirection, type HeadingSource } from '../sensors/heading';
+import {
+  angleDelta,
+  relativeDirection,
+  type HeadingSource,
+  type RelativeDirection,
+} from '../sensors/heading';
 import { ConversationMemory } from './conversation';
 import type { GeoSource } from './geo';
 import {
@@ -9,11 +14,15 @@ import {
   type LayoutItem,
   type NamedPlace,
   type PlaceStamp,
+  type Sighting,
   type TaughtObject,
 } from './longTermMemory';
 import {
   composeFollowUp,
   composeMemoryFind,
+  composeMemorySummary,
+  composeNearPhrase,
+  directionPhrase,
   composeNamePlaceDone,
   composeNoFollowUpSubject,
   composeTeachDone,
@@ -22,7 +31,11 @@ import {
   composeWhereSitting,
   composeWritesBlocked,
   type MemoryRecall,
+  type MemorySummaryItem,
+  withNear,
 } from './memoryPhrases';
+import { inferRelations, RELATION_MAX_AGE_MS, type Relation } from './relations';
+import type { RoomType } from './roomInference';
 import { PlaceMemory, type PlaceState } from './placeMemory';
 import { DeferredStorage, type MemoryStorage } from './storage';
 import {
@@ -60,6 +73,33 @@ const NOT_PERSISTED: ReadonlySet<string> = new Set([
 ]);
 
 const MAX_SCENE_GRAPH_ITEMS = 12;
+const MAX_PANEL_ITEMS = 30;
+
+/** One row of the memory panel: what, where (relative to the user now), how long ago. */
+export interface MemoryItemView {
+  /** Stable React key. */
+  key: string;
+  /** What "Forget" deletes; null for things only seen live (nothing stored yet). */
+  forget: { kind: 'seen' | 'taught'; id: string } | null;
+  /** The user's own name for a taught object, else the English label. */
+  name: string;
+  label: string;
+  taught: boolean;
+  /** In view right now (L1, last few seconds). */
+  live: boolean;
+  /** Relative to where the user faces now; null when it was in another place. */
+  direction: RelativeDirection | null;
+  steps: number | null;
+  ageMs: number;
+  placeName: string | null;
+  near: Relation[];
+}
+
+export interface MemorySnapshot {
+  placeName: string | null;
+  roomType: RoomType | null;
+  items: MemoryItemView[];
+}
 
 /**
  * Memory facade (v2 spec §2.3): L1 working memory, L2 place memory, L3 encrypted long-term
@@ -147,6 +187,7 @@ export class MemorySystem {
     this.place.update(frame, this.working.getAll(timestamp), this.heading.getHeading(), timestamp);
 
     const stamp = this.stamp();
+    const around = this.working.getAll(timestamp);
     for (const o of frame) {
       if (!isSpeakable(o.confidence) || NOT_PERSISTED.has(o.label)) continue;
       this.longTerm.recordSighting(
@@ -155,6 +196,7 @@ export class MemorySystem {
           trackId: o.trackId,
           bearingDeg: o.bearingDeg,
           distanceSteps: o.distanceSteps,
+          near: inferRelations(o, around),
         },
         stamp,
         timestamp,
@@ -231,7 +273,13 @@ export class MemorySystem {
         ageMs: l1.ageMs,
         fresh: l1.fresh,
       };
-      return { text: composeMemoryFind(name, recall, now, language), subject: this.subjectOf(o) };
+      const text = withNear(
+        composeMemoryFind(name, recall, now, language),
+        this.nearPhrase(inferRelations(o, this.working.getAll(now)), language),
+        !l1.fresh,
+        language,
+      );
+      return { text, subject: this.subjectOf(o) };
     }
 
     const l2 = this.place.findInPlace(label);
@@ -257,7 +305,12 @@ export class MemorySystem {
           here && l3.bearingDeg !== null ? relativeDirection(l3.bearingDeg, heading) : null,
       };
       return {
-        text: composeMemoryFind(name, recall, now, language),
+        text: withNear(
+          composeMemoryFind(name, recall, now, language),
+          this.nearPhrase(l3.near ?? [], language),
+          true,
+          language,
+        ),
         subject: {
           label,
           bearingDeg: here ? l3.bearingDeg : null,
@@ -302,7 +355,12 @@ export class MemorySystem {
         here && obj.bearingDeg !== null ? relativeDirection(obj.bearingDeg, heading) : null,
     };
     return {
-      text: composeMemoryFind(obj.name, recall, now, language),
+      text: withNear(
+        composeMemoryFind(obj.name, recall, now, language),
+        this.nearPhrase(obj.near ?? [], language),
+        true,
+        language,
+      ),
       subject: {
         label: obj.baseLabel,
         bearingDeg: here ? obj.bearingDeg : null,
@@ -328,6 +386,7 @@ export class MemorySystem {
       trackId: target.trackId,
       bearingDeg: Math.round(target.bearingDeg),
       distanceSteps: target.distanceSteps,
+      near: inferRelations(target, this.working.getAll(now)),
       place: this.stamp(),
     });
     if (!taught) return { text: composeWritesBlocked(language), subject: null };
@@ -434,6 +493,100 @@ export class MemorySystem {
     };
   }
 
+  // ───────────────────────────── memory panel & summary ─────────────────────────────
+
+  /**
+   * Everything the memory panel shows: live objects, taught objects and remembered
+   * sightings, newest first, with directions relative to where the user faces now.
+   * People and vehicles are never listed (they are never stored either).
+   */
+  snapshot(): MemorySnapshot {
+    const now = this.now();
+    const heading = this.working.currentHeading();
+    const place = this.place.getPlace();
+    const items: MemoryItemView[] = [];
+    const shownLabels = new Set<string>();
+    const all = this.working.getAll(now);
+
+    for (const t of this.longTerm.listTaught()) {
+      const live = t.trackId ? this.working.getByTrackId(t.trackId, now) : null;
+      const here = this.isCurrentPlace(t);
+      items.push({
+        key: `taught:${t.id}`,
+        forget: { kind: 'taught', id: t.id },
+        name: t.name,
+        label: t.baseLabel,
+        taught: true,
+        live: live !== null,
+        direction: live
+          ? relativeDirection(live.bearingDeg, heading)
+          : here && t.bearingDeg !== null
+            ? relativeDirection(t.bearingDeg, heading)
+            : null,
+        steps: live?.distanceSteps ?? t.distanceSteps,
+        ageMs: Math.max(0, now - (live?.timestamp ?? t.lastSeenAt)),
+        placeName: t.placeName ? this.displayPlaceName(t.placeName) : null,
+        near: live ? inferRelations(live, all) : (t.near ?? []),
+      });
+    }
+
+    const liveByLabel = new Map<string, WorldObservation>();
+    for (const o of this.working.getSpeakable(now)) {
+      if (NOT_PERSISTED.has(o.label) || now - o.timestamp > RELATION_MAX_AGE_MS) continue;
+      const prev = liveByLabel.get(o.label);
+      if (!prev || o.timestamp > prev.timestamp) liveByLabel.set(o.label, o);
+    }
+    for (const o of liveByLabel.values()) {
+      const stored = this.longTerm.lastSeen(o.label);
+      shownLabels.add(o.label);
+      items.push({
+        key: `live:${o.label}`,
+        forget: stored ? { kind: 'seen', id: stored.id } : null,
+        name: spokenLabel(o.label, 'en-IN'),
+        label: o.label,
+        taught: false,
+        live: true,
+        direction: relativeDirection(o.bearingDeg, heading),
+        steps: o.distanceSteps,
+        ageMs: Math.max(0, now - o.timestamp),
+        placeName: place.namedPlace ? this.displayPlaceName(place.namedPlace.name) : null,
+        near: inferRelations(o, all),
+      });
+    }
+
+    for (const sighting of this.longTerm.listSightings()) {
+      if (shownLabels.has(sighting.label)) continue;
+      items.push(this.sightingView(sighting, heading, now));
+    }
+
+    items.sort((a, b) => Number(b.live) - Number(a.live) || a.ageMs - b.ageMs);
+    return {
+      placeName: place.namedPlace ? this.displayPlaceName(place.namedPlace.name) : null,
+      roomType: place.roomType,
+      items: items.slice(0, MAX_PANEL_ITEMS),
+    };
+  }
+
+  /** "Kya yaad hai?": the few most recent memories, each with where it is or was. */
+  summary(language: LanguageTag): MemoryAnswer {
+    const items: MemorySummaryItem[] = this.snapshot().items.map((item) => {
+      const name = item.taught ? item.name : spokenLabel(item.label, language);
+      const anchor = item.near[0];
+      const near = anchor
+        ? composeNearPhrase(spokenLabel(anchor.label, language), anchor.relation, language)
+        : '';
+      const where =
+        near !== '' ? near : item.direction ? directionPhrase(item.direction, language) : '';
+      return { name, where };
+    });
+    return { text: composeMemorySummary(items, language), subject: null };
+  }
+
+  /** The memory panel's per-item Forget. */
+  forgetItem(kind: 'seen' | 'taught', id: string): Promise<boolean> {
+    return this.longTerm.forgetItem(kind, id);
+  }
+
   // ───────────────────────────── cloud context ─────────────────────────────
 
   /** Speakable L1 objects as the Gemini scene graph, most recent first. */
@@ -487,6 +640,30 @@ export class MemorySystem {
     const p = this.place.getPlace();
     if (p.roomType === null && p.namedPlace === null) return false;
     return s.placeId === (p.namedPlace?.id ?? null) && s.roomType === p.roomType;
+  }
+
+  private sightingView(s: Sighting, heading: number, now: number): MemoryItemView {
+    const here = this.isCurrentPlace(s);
+    return {
+      key: `seen:${s.id}`,
+      forget: { kind: 'seen', id: s.id },
+      name: spokenLabel(s.label, 'en-IN'),
+      label: s.label,
+      taught: false,
+      live: false,
+      direction: here && s.bearingDeg !== null ? relativeDirection(s.bearingDeg, heading) : null,
+      steps: s.distanceSteps,
+      ageMs: Math.max(0, now - s.seenAt),
+      placeName: s.placeName ? this.displayPlaceName(s.placeName) : null,
+      near: s.near ?? [],
+    };
+  }
+
+  /** The best anchor relation as a spoken phrase ('' when none or unsupported language). */
+  private nearPhrase(relations: readonly Relation[], language: LanguageTag): string {
+    const first = relations[0];
+    if (!first) return '';
+    return composeNearPhrase(spokenLabel(first.label, language), first.relation, language);
   }
 
   private subjectOf(o: WorldObservation): ConversationSubject {

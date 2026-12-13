@@ -9,6 +9,7 @@ import { DictationField } from './components/DictationField';
 import { EmergencyAlertRegion } from './components/EmergencyAlertRegion';
 import { EvaluatorHUD } from './components/EvaluatorHUD';
 import { HazardBanner } from './components/HazardBanner';
+import { MemoryPanel } from './components/MemoryPanel';
 import { MicMeter } from './components/MicMeter';
 import { PrivacySettings } from './components/PrivacySettings';
 import { Header } from './components/Header';
@@ -58,7 +59,8 @@ const MIC_ERROR_TEXT: Readonly<Record<string, { title: string; detail: string }>
  *    bottom sheet, sticky bottom action bar (Ask + Parda) inside the safe area.
  */
 export function App() {
-  const { state, videoRef, wisprRef, actions } = useDrishtiRuntime();
+  const { state, videoRef, wisprRef, runtimeRef, actions } = useDrishtiRuntime();
+  const getMemory = useCallback(() => runtimeRef.current?.memory ?? null, [runtimeRef]);
   // DPDP consent for cloud reading: first-run card + Settings → Privacy.
   const consent = useCloudConsent(actions.speak, state.ui.voiceLanguage);
   const prefs = usePreferences();
@@ -290,6 +292,7 @@ export function App() {
                 interim={state.ui.interimTranscript}
               />
             </AnswerCard>
+            <MemoryPanel getMemory={getMemory} curtainEnabled={state.hardware.isCurtainEnabled} />
             <div className="hidden lg:block">
               <TestBench {...testBenchProps} variant="inline" />
             </div>

@@ -520,6 +520,34 @@ try {
     `"Hello" → "${helloReply}"; "Tell me a joke" → "${chatReply}"`,
   );
 
+  step('MEMBOX memory panel');
+  // ── MEMBOX: the memory box lists what the camera saw, relative to the user, and
+  //    "Kya yaad hai?" speaks the same memories ──
+  const memoryRows = await page
+    .waitForFunction(
+      () => {
+        const rows = [...document.querySelectorAll('[data-memory-label]')];
+        return rows.length > 0 ? rows.map((r) => r.textContent ?? '') : false;
+      },
+      { timeout: 10_000 },
+    )
+    .then((h) => h.jsonValue())
+    .catch(() => []);
+  await waitState('STATE_SILENT_IDLE', 20_000);
+  await page.evaluate(() => window.__hear('Kya yaad hai?', 0.9));
+  await page.waitForFunction(() => window.speechSynthesis.speaking, { timeout: 15_000 });
+  const recallReply = await $reply();
+  await page.waitForFunction(() => !window.speechSynthesis.speaking, { timeout: 15_000 });
+  const catRow = memoryRows.find((r) => /cat/i.test(r)) ?? '';
+  record(
+    'MEMBOX',
+    'Memory box lists seen objects relative to the user; "Kya yaad hai?" recalls them',
+    /cat/i.test(catRow) &&
+      /(left|right|ahead|behind)/i.test(catRow) &&
+      /yaad hai: .*billi/i.test(recallReply),
+    `${memoryRows.length} rows, e.g. "${catRow}"; "Kya yaad hai?" → "${recallReply}"`,
+  );
+
   step('AC3 brevity presets');
   // ── AC3: Brevity across every preset in every language ──
   const langs = ['hi-IN', 'gu-IN', 'en-IN'];
