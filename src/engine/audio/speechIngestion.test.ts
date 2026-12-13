@@ -160,6 +160,9 @@ class FakeField extends EventTarget {
     this.doc.activeElement = this;
     this.dispatchEvent(new Event('focus'));
   }
+  blur(): void {
+    this.blurTo(this.doc.body);
+  }
   blurTo(next: unknown): void {
     this.doc.activeElement = next;
     this.dispatchEvent(new Event('blur'));
@@ -237,6 +240,22 @@ describe('SpeechIngestionBridge: Wispr Flow is the only voice input', () => {
     s.doc.activeElement = s.doc.body;
     s.doc.dispatchEvent(new Event('visibilitychange'));
     expect(s.doc.activeElement).toBe(s.field);
+  });
+
+  it('on touch devices, lets go of the field after sending so the keyboard closes', () => {
+    const s = setupWispr();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)' }));
+    s.bridge.attachWisprInput(s.field as unknown as HTMLInputElement, {
+      source: 'WISPR_FLOW_MOBILE',
+    });
+    expect(s.doc.activeElement).toBe(s.doc.body); // no keyboard until Ask
+    expect(s.bridge.focusDictation()).toBe(true);
+    s.field.type('samne kya hai');
+    vi.advanceTimersByTime(500);
+    expect(s.accepted).toHaveLength(1);
+    expect(s.doc.activeElement).toBe(s.doc.body);
+    vi.advanceTimersByTime(100);
+    expect(s.doc.activeElement).toBe(s.doc.body); // not grabbed back
   });
 
   it('focusDictation readies the field for Ask, and fails without one', () => {
