@@ -31,7 +31,11 @@ import { DeviceHeadingSource } from './sensors/heading';
 import { EmergencyToneGenerator } from './audio/toneGenerator';
 import { CameraController, CameraError, type CameraErrorCode } from './vision/camera';
 import { DepthEstimator, exclusionBoxes } from './vision/depth/depthEstimator';
-import { isDepthSensingEnabled, subscribeDepthPreference } from './vision/depth/depthSettings';
+import {
+  getDepthPreference,
+  isDepthSensingEnabled,
+  subscribeDepthPreference,
+} from './vision/depth/depthSettings';
 import {
   loadCocoSsdDetector,
   VisionSentinel,
@@ -294,6 +298,8 @@ export class DrishtiRuntime {
     egoMotion.attach();
     void isXrDepthSupported().then((supported) => {
       this.xrSupported = supported;
+      // ARCore phones get measured depth on demand; 'auto' then skips the heavy model.
+      if (supported) this.applyDepthSensing();
     });
     this.unsubscribeDepthPreference = subscribeDepthPreference(() => {
       this.applyDepthSensing();
@@ -702,7 +708,10 @@ export class DrishtiRuntime {
   private applyDepthSensing(): void {
     const video = this.video;
     if (!video || this.isDisposed() || !this.sentinel || this.xr) return;
-    const enabled = isDepthSensingEnabled();
+    // On 'auto', an ARCore phone uses ARCore depth (USE ARCORE DEPTH) instead of running the
+    // monocular model next to the detector, which slows detection a lot on phones.
+    const enabled =
+      isDepthSensingEnabled() && !(getDepthPreference() === 'auto' && this.xrSupported);
     if (enabled && !this.depth) {
       const depth = new DepthEstimator({
         getDetections: () => this.buffer.getActive(),
