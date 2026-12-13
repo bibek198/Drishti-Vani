@@ -58,6 +58,9 @@ dependencies {
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
+    // LiteRT (TensorFlow Lite) for the on-device YOLO hazard detector, with the GPU delegate.
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
+    implementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
 
     testImplementation(libs.junit)
 }
