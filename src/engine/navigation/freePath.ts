@@ -73,9 +73,15 @@ function columnBounds(i: number, n: number): [number, number] {
   return [i / n, (i + 1) / n];
 }
 
+/** Measured distance to a detection box (ARCore depth), or null to use the estimate. */
+export type BoxDistance = (record: DetectedObjectRecord) => number | null;
+
 /** Distance to an obstacle box, from depth when available, else box height + class prior. */
-function obstacleDistance(record: DetectedObjectRecord): number {
-  return estimateDistanceM(record.label, record.bbox.height);
+function obstacleDistance(record: DetectedObjectRecord, measured?: BoxDistance | null): number {
+  const m = measured?.(record) ?? null;
+  return m !== null && Number.isFinite(m) && m > 0
+    ? m
+    : estimateDistanceM(record.label, record.bbox.height);
 }
 
 /**
@@ -87,6 +93,7 @@ export function obstacleColumns(
   detections: readonly DetectedObjectRecord[],
   depth: ColumnDepth | null = null,
   n: number = GUIDE.COLUMNS,
+  measured: BoxDistance | null = null,
 ): ObstacleColumn[] {
   const columns: ObstacleColumn[] = Array.from({ length: n }, (_, i) => ({
     x: (i + 0.5) / n,
@@ -97,7 +104,7 @@ export function obstacleColumns(
     if (IGNORED.has(d.label)) continue;
     const { bbox } = d;
     if (bbox.y + bbox.height < GUIDE.MIN_BOTTOM) continue;
-    const distanceM = obstacleDistance(d);
+    const distanceM = obstacleDistance(d, measured);
     if (!Number.isFinite(distanceM) || distanceM > GUIDE.MAX_RANGE_M) continue;
     for (let i = 0; i < n; i++) {
       const [left, right] = columnBounds(i, n);
@@ -132,13 +139,14 @@ interface Obstacle {
 function obstaclesOf(
   detections: readonly DetectedObjectRecord[],
   depth: ColumnDepth | null,
+  measured: BoxDistance | null,
 ): Obstacle[] {
   const out: Obstacle[] = [];
   for (const d of detections) {
     if (IGNORED.has(d.label)) continue;
     const { bbox } = d;
     if (bbox.y + bbox.height < GUIDE.MIN_BOTTOM) continue;
-    const distanceM = obstacleDistance(d);
+    const distanceM = obstacleDistance(d, measured);
     if (!Number.isFinite(distanceM) || distanceM > GUIDE.MAX_RANGE_M) continue;
     out.push({ left: bbox.x, right: bbox.x + bbox.width, distanceM, label: d.label });
   }
@@ -173,9 +181,10 @@ function freeGaps(obstacles: readonly Obstacle[]): Array<[number, number]> {
 export function findFreePath(
   detections: readonly DetectedObjectRecord[],
   depth: ColumnDepth | null = null,
+  measured: BoxDistance | null = null,
 ): FreePath {
-  const columns = obstacleColumns(detections, depth);
-  const obstacles = obstaclesOf(detections, depth);
+  const columns = obstacleColumns(detections, depth, GUIDE.COLUMNS, measured);
+  const obstacles = obstaclesOf(detections, depth, measured);
   let aheadM = Infinity;
   let aheadLabel: string | null = null;
   for (const o of obstacles) {

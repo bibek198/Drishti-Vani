@@ -184,6 +184,27 @@ describe('GuideController', () => {
     expect(s.spoken.at(-1)).toBe('You have arrived. The chair is in front of you.');
   });
 
+  it('uses measured depth for the target distance when ARCore depth is on', () => {
+    const s = setup();
+    s.guide.start('en-IN', 'chair');
+    // A small box would be "far" by its height; measured depth says it is 1 m away.
+    s.guide.setDepthSource({ columns: () => null, boxDistance: () => 1.0 });
+    s.frame([box('chair', 0.5, 0.3, 0.2)]);
+    expect(s.guide.isActive()).toBe(false);
+    expect(s.spoken.at(-1)).toBe('You have arrived. The chair is in front of you.');
+  });
+
+  it('steers from depth columns alone (no detections)', () => {
+    const s = setup();
+    s.guide.start('en-IN');
+    s.guide.setDepthSource({
+      columns: () => [null, null, 1.2, 1.2, 1.2, null, null],
+      boxDistance: () => null,
+    });
+    s.guide.onFrame([]);
+    expect(s.guide.getState().pathState).toBe('STEER');
+  });
+
   it('says once when the target is not found, and stops on the privacy curtain', () => {
     const s = setup();
     s.guide.start('hi-IN', 'chair');
