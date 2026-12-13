@@ -89,6 +89,25 @@ describe('POST /api/transcribe', () => {
     expect(url).toBe(WISPR_WARMUP_URL);
   });
 
+  it('falls back to Sarvam speech-to-text when there is no Wispr key', async () => {
+    let url = '';
+    let key = '';
+    const base = await start({ SARVAM_API_KEY: 'sarvam-key' }, (u, i) => {
+      url = String(u);
+      key = (i?.headers as Record<string, string>)['api-subscription-key'] ?? '';
+      return Promise.resolve(
+        Response.json({ transcript: 'Bottle kahan hai?', language_code: 'hi-IN' }),
+      );
+    });
+    expect(((await (await fetch(`${base}/api/health`)).json()) as { stt: string }).stt).toBe(
+      'sarvam',
+    );
+    const res = await post(base, '/api/transcribe', { audio: AUDIO });
+    expect(await res.json()).toEqual({ text: 'Bottle kahan hai?', language: 'hi-IN' });
+    expect(url).toBe('https://api.sarvam.ai/speech-to-text');
+    expect(key).toBe('sarvam-key');
+  });
+
   it('answers 503 without a key and maps upstream failures', async () => {
     const off = await start({}, () => Promise.reject(new Error('unused')));
     expect((await post(off, '/api/transcribe', { audio: AUDIO })).status).toBe(503);
